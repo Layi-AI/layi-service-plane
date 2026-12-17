@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="0">
+    <function model="ir.model.data" name="write">
+        <value model="ir.model.data" eval="obj(ref('crm.stage_lead2')).ids"/>
+        <value eval="{'noupdate': False}"/>
+    </function>
+    <function model="crm.stage" name="write">
+        <value model="crm.stage" eval="obj(ref('crm.stage_lead2')).ids"/>
+        <value eval="{'layi_sales_qualification': True}"/>
+    </function>
+</odoo>

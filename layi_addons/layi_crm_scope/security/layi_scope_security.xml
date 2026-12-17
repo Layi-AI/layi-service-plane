@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_layi_crm_service" model="res.groups">
+        <field name="name">Layi confined CRM service</field>
+        <field name="comment">Only noninteractive service credentials; not a customer backend role.</field>
+    </record>
+
+    <!-- Odoo20 unified permission/restraint records. Only the private service
+         role is confined here; no broad native portal/Sales permission grant. -->
+    <record id="access_layi_scope_registry_service" model="ir.access">
+        <field name="name">Layi service: scoped binding read only</field>
+        <field name="model_id" ref="model_layi_scope_registry"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">r</field>
+    </record>
+    <record id="access_layi_scope_receipt_service" model="ir.access">
+        <field name="name">Layi service: operation receipt create/read</field>
+        <field name="model_id" ref="model_layi_crm_operation_receipt"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">cr</field>
+    </record>
+    <record id="access_layi_note_snapshot_service" model="ir.access">
+        <field name="name">Layi service: actual native note snapshot</field>
+        <field name="model_id" ref="model_layi_crm_note_snapshot"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">cru</field>
+        <field name="domain">[('registry_ref', '=', layi_scope['registry_ref']), ('project_uuid', '=', layi_scope['project_uuid']), ('company_uuid', '=', layi_scope['registry_ref'])]</field>
+    </record>
+    <record id="access_layi_note_outbox_service" model="ir.access">
+        <field name="name">Layi service: read own native event delivery only</field>
+        <field name="model_id" ref="model_layi_crm_note_outbox"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">r</field>
+        <field name="domain">[('registry_ref', '=', layi_scope['registry_ref'])]</field>
+    </record>
+    <record id="access_layi_scoped_partner_service" model="ir.access">
+        <field name="name">Layi service: exact registry and delegated project contacts</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">cru</field>
+        <field name="domain">[('layi_registry_ref', '=', layi_scope['registry_ref']), ('layi_binding_type', '=', layi_scope['binding_type']), ('layi_customer_project_id', '=', layi_scope['project_uuid']), ('company_id', '=', layi_scope['company_row_id'])]</field>
+    </record>
+    <record id="access_layi_scoped_lead_service" model="ir.access">
+        <field name="name">Layi service: exact registry and delegated project leads</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">cru</field>
+        <field name="domain">[('layi_registry_ref', '=', layi_scope['registry_ref']), ('layi_binding_type', '=', layi_scope['binding_type']), ('layi_customer_project_id', '=', layi_scope['project_uuid']), ('company_id', '=', layi_scope['company_row_id'])]</field>
+    </record>
+    <record id="access_layi_scoped_attachment_service" model="ir.access">
+        <field name="name">Layi service: exact registry/project ir.attachment</field>
+        <field name="model_id" ref="base.model_ir_attachment"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">cru</field>
+        <field name="domain">[('layi_registry_ref', '=', layi_scope['registry_ref']), ('layi_binding_type', '=', layi_scope['binding_type']), ('layi_customer_project_id', '=', layi_scope['project_uuid']), ('company_id', '=', layi_scope['company_row_id'])]</field>
+    </record>
+    <record id="access_layi_attachment_release_service" model="ir.access">
+        <field name="name">Layi worker artifact immutable release correlation</field>
+        <field name="model_id" ref="model_layi_attachment_release"/>
+        <field name="group_id" ref="group_layi_crm_service"/>
+        <field name="operation">cr</field>
+    </record>
+</odoo>

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_layi_native_operator" model="res.groups">
+        <field name="name">Layi native workspace operator</field>
+        <field name="comment">Only fixed native workspace commands on currently bound threads. No unrestricted Odoo operations.</field>
+    </record>
+    <!-- Internal technical mappings are readable through native fixed facades only. Private message/attachment contents remain on the actual native thread/member ACLs. -->
+    <record id="access_layi_employee_contract" model="ir.access">
+        <field name="name">Native provisioned employee contract read</field>
+        <field name="model_id" ref="model_layi_native_contract"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">r</field>
+    </record>
+    <record id="access_layi_employee_person" model="ir.access">
+        <field name="name">Native provisioned employee person read</field>
+        <field name="model_id" ref="model_layi_native_person"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">r</field>
+    </record>
+    <record id="access_layi_employee_binding" model="ir.access">
+        <field name="name">Native provisioned employee binding read</field>
+        <field name="model_id" ref="model_layi_native_binding"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">cr</field>
+    </record>
+    <record id="access_layi_employee_event" model="ir.access">
+        <field name="name">Native provisioned employee event read</field>
+        <field name="model_id" ref="model_layi_native_event"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">cru</field>
+    </record>
+    <record id="access_layi_employee_source_authorization" model="ir.access">
+        <field name="name">Registered source identity is read-only through the fixed document facade</field>
+        <field name="model_id" ref="model_layi_native_source_authorization"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">r</field>
+    </record>
+    <record id="access_layi_employee_source_generation" model="ir.access">
+        <field name="name">Immutable registered source generations through fixed facade</field>
+        <field name="model_id" ref="model_layi_native_source_generation"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">r</field>
+    </record>
+    <record id="access_layi_employee_delivery" model="ir.access">
+        <field name="name">Native provisioned employee delivery read</field>
+        <field name="model_id" ref="model_layi_native_delivery"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">cru</field>
+    </record>
+    <!-- Fixed facades and real commit callbacks, not generic model APIs, write these records. -->
+    <record id="access_layi_native_binding" model="ir.access">
+        <field name="name">Layi native binding service provisioner</field>
+        <field name="model_id" ref="model_layi_native_binding"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="operation">crud</field>
+    </record>
+    <record id="access_layi_native_contract" model="ir.access">
+        <field name="name">Layi native contract service provisioner</field>
+        <field name="model_id" ref="model_layi_native_contract"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="operation">crud</field>
+    </record>
+    <record id="access_layi_native_person" model="ir.access">
+        <field name="name">Layi native person service provisioner</field>
+        <field name="model_id" ref="model_layi_native_person"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="operation">crud</field>
+    </record>
+    <record id="access_layi_native_event" model="ir.access">
+        <field name="name">Layi native source event service provisioner</field>
+        <field name="model_id" ref="model_layi_native_event"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="operation">crud</field>
+    </record>
+    <record id="access_layi_employee_record_subscription" model="ir.access">
+        <field name="name">Native record-event subscription operator read</field>
+        <field name="model_id" ref="model_layi_native_record_subscription"/>
+        <field name="group_id" ref="group_layi_native_operator"/>
+        <field name="operation">r</field>
+    </record>
+    <record id="access_layi_native_record_subscription" model="ir.access">
+        <field name="name">Layi native record subscription service provisioner</field>
+        <field name="model_id" ref="model_layi_native_record_subscription"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="operation">crud</field>
+    </record>
+    <record id="rule_layi_record_subscription_company" model="ir.access">
+        <field name="name">Native record subscriptions are scoped to the installation company</field>
+        <field name="model_id" ref="model_layi_native_record_subscription"/>
+        <field name="operation">crud</field>
+        <field name="domain">[('installation_scoped', '=', True)]</field>
+    </record>
+</odoo>

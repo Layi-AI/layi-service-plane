@@ -1,0 +1,25 @@
+<templates xml:space="preserve">
+    <t t-inherit="web.SessionExpiredDialog" t-inherit-mode="extension">
+        <xpath expr="//Dialog" position="attributes">
+            <attribute name="t-att-title">this.title</attribute>
+        </xpath>
+        <xpath expr="//Dialog//p" position="replace">
+            <p>Your workspace session expired. Sign in again to continue.</p>
+        </xpath>
+        <xpath expr="//Dialog" position="before">
+            <t t-set="title" t-value="session.layi_workspace_brand ? session.layi_workspace_brand.display_name + ' Session Expired' : 'Workspace session expired'"/>
+        </xpath>
+    </t>
+    <t t-inherit="web.ErrorDialog" t-inherit-mode="extension">
+        <xpath expr="//Dialog" position="attributes">
+            <attribute name="title">this.title || this.constructor.title</attribute>
+            <attribute name="title.translate" remove=""/>
+        </xpath>
+        <xpath expr="//p[contains(text(), 'support service')]" position="replace">
+            <p>Something went wrong. Share the incident report with your workspace support team.</p>
+        </xpath>
+        <xpath expr="//details" position="attributes">
+            <attribute name="t-if">session.is_internal_user</attribute>
+        </xpath>
+    </t>
+</templates>

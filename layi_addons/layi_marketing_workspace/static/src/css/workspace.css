@@ -1,0 +1,23 @@
+/* Neutral defaults; a central versioned brand helper may supply tokens later. */
+:root {
+    --layi-surface: #f6f7fb;
+    --layi-ink: #172033;
+    --layi-muted: #536178;
+    --layi-accent: #3156a3;
+}
+body.layi-marketing { margin: 0; color: var(--layi-ink); background: var(--layi-surface); font: 16px/1.5 system-ui, sans-serif; }
+.layi-header { display: flex; align-items: center; gap: 2rem; padding: 1.25rem max(1rem, calc((100% - 70rem) / 2)); background: white; }
+.layi-title { font-size: 1.4rem; font-weight: 700; color: var(--layi-ink); text-decoration: none; }
+.layi-nav { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0 max(1rem, calc((100% - 70rem) / 2)) 1rem; background: white; }
+.layi-nav a, .layi-content a { color: var(--layi-accent); }
+.layi-content { max-width: 70rem; margin: 2rem auto; padding: 0 1rem; }
+.layi-card { margin: 1rem 0; padding: 1.25rem; background: white; border: 1px solid #dfe4ed; border-radius: .75rem; }
+.layi-card form { display: grid; gap: .5rem; }
+.layi-card input, .layi-card select, .layi-card textarea { padding: .65rem; border: 1px solid #9dabc0; border-radius: .4rem; font: inherit; }
+.layi-card textarea { min-height: 7rem; }
+.layi-card button { justify-self: start; padding: .65rem 1rem; color: white; background: var(--layi-accent); border: 0; border-radius: .4rem; font: inherit; }
+.layi-muted { color: var(--layi-muted); }
+.layi-list { padding: 0; list-style: none; }
+.layi-list li { display: flex; gap: 1rem; padding: .75rem; border-bottom: 1px solid #dfe4ed; }
+.layi-card dt { font-weight: 600; }
+.layi-card dd { margin-inline-start: 0; margin-bottom: .5rem; }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="access_layi_sms_intent_worker" model="ir.access">
+        <field name="name">Layi registered worker exact-company SMS intent</field>
+        <field name="model_id" ref="model_layi_communication_sms_intent"/>
+        <field name="group_id" ref="layi_crm_scope.group_layi_crm_service"/>
+        <field name="operation">cru</field>
+        <field name="domain">[('registry_ref', '=', layi_scope['registry_ref']), ('company_uuid', '=', layi_scope['company_id']), ('project_uuid', '=', False), ('actor_id', '=', layi_scope['actor_id'])]</field>
+    </record>
+    <record id="access_layi_sms_effect_approval_system" model="ir.access">
+        <field name="name">Host-installed communication effect approvals are not worker editable</field>
+        <field name="model_id" ref="model_layi_communication_sms_effect_approval"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="operation">crud</field>
+    </record>
+</odoo>

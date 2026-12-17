@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_brand_provisioner" model="res.groups">
+        <field name="name">Layi server provisioning operator</field>
+        <field name="comment">Technical provisioning only: no other company, service or customer authority. Scope is global to this database.</field>
+    </record>
+    <record id="base.user_admin" model="res.users">
+        <field name="group_ids" eval="[(4, ref('layi_workspace_brand.group_brand_provisioner'))]"/>
+    </record>
+</odoo>

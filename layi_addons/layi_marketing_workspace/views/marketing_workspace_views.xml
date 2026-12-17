@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- No ir.actions.act_window, native Web client search steps, generic model
+         domains or arbitrary CRUD grants. Curated QWeb templates call finite model
+         operations and ordinary upstream Web/RPC remains outside the user role. -->
+</odoo>

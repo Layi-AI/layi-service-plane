@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_layi_sales_account_research" model="ir.actions.client">
+        <field name="name">Sales Account Research</field>
+        <field name="tag">layi_agent_interaction.account_research</field>
+        <field name="target">new</field>
+        <field name="context">{'dialog_size': 'xl', 'footer': False}</field>
+    </record>
+    <record id="crm_lead_form_layi_agent_interaction" model="ir.ui.view">
+        <field name="name">crm.lead.form.layi_agent_interaction</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="%(layi_agent_interaction.action_layi_sales_account_research)d"
+                    type="action" string="Sales Account Research" icon="search"
+                    context="{'active_model': 'crm.lead'}" invisible="not id"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="res_partner_form_layi_agent_interaction" model="ir.ui.view">
+        <field name="name">res.partner.form.layi_agent_interaction</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="%(layi_agent_interaction.action_layi_sales_account_research)d"
+                    type="action" string="Sales Account Research" class="oe_stat_button" icon="search"
+                    context="{'active_model': 'res.partner'}" invisible="not id"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

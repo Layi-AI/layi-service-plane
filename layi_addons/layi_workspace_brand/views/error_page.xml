@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="public_error" name="Public consumer-facing workspace error">
+        <html lang="en">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <title t-out="brand['page_title']"/>
+                <link rel="icon" type="image/svg+xml" t-att-href="brand['icon_url']"/>
+                <link rel="stylesheet" href="/layi_workspace_brand/static/src/scss/brand_public.css"/>
+            </head>
+            <body class="layi-brand-public">
+                <main class="layi-brand-card">
+                    <img t-att-src="brand['logo_url']" t-att-alt="brand['display_name']"/>
+                    <h1>We could not complete your request</h1>
+                    <p t-out="brand['error_message']"/>
+                    <p t-out="brand['support_message']" class="layi-brand-support"/>
+                    <p t-if="incident_id">Reference: <code t-out="incident_id"/></p>
+                    <p><a href="/odoo">Return to the workspace</a></p>
+                    <!-- No exception object, request, serialized args, traceback or host detail. -->
+                </main>
+            </body>
+        </html>
+    </template>
+</odoo>

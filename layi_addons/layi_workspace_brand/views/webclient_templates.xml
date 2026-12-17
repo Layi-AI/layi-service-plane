@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="web_layout_brand" inherit_id="web.layout">
+        <xpath expr="//title" position="attributes">
+            <attribute name="t-out">layi_brand.get('page_title', layi_brand['display_name'])</attribute>
+        </xpath>
+        <xpath expr="//link[@rel='shortcut icon']" position="attributes">
+            <attribute name="t-att-href">layi_brand['icon_url']</attribute>
+            <attribute name="type" add="layi_brand['icon_mimetype']"/>
+            <attribute name="t-att-type">layi_brand['icon_mimetype']</attribute>
+        </xpath>
+    </template>
+
+    <template id="webclient_bootstrap_brand" inherit_id="web.webclient_bootstrap">
+        <xpath expr="//link[@rel='apple-touch-icon']" position="attributes">
+            <attribute name="t-att-href">layi_brand['icon_url']</attribute>
+        </xpath>
+    </template>
+
+    <template id="web_login_layout_brand" name="Layi branded workspace login chrome" inherit_id="web.login_layout">
+        <xpath expr="//div[hasclass('card-body')]/div[1]" position="replace">
+            <div class="text-center pb-3 border-bottom mb-4">
+                <img t-att-src="layi_brand['logo_url']" t-att-alt="layi_brand['display_name']" style="max-height:80px;max-width:100%;width:auto;height:auto"/>
+            </div>
+        </xpath>
+        <xpath expr="//div[hasclass('card-body')]/div[last()]" position="replace">
+            <div class="text-center small mt-4 pt-3 border-top">
+                <a href="/web/database/manager" t-if="not disable_database_manager and not disable_footer">Manage Databases</a>
+                <span t-out="layi_brand['support_message']"/>
+            </div>
+        </xpath>
+    </template>
+
+    <template id="brand_frontend_footer_brand" inherit_id="web.frontend_layout">
+        <xpath expr="//t[@t-call='web.brand_promotion']" position="replace">
+            <span t-out="layi_brand['display_name']"/>
+        </xpath>
+    </template>
+
+    <template id="web_login_brand" inherit_id="web.login">
+        <xpath expr="//meta[@property='og:site_name']" position="attributes">
+            <attribute name="t-att-content">layi_brand['display_name']</attribute>
+        </xpath>
+        <xpath expr="//meta[@property='og:description']" position="attributes">
+            <attribute name="t-att-content">layi_brand['support_message']</attribute>
+        </xpath>
+        <xpath expr="//meta[@name='twitter:description']" position="attributes">
+            <attribute name="t-att-content">layi_brand['support_message']</attribute>
+        </xpath>
+        <xpath expr="//meta[@property='og:image:alt']" position="attributes">
+            <attribute name="t-att-content">layi_brand['display_name']</attribute>
+        </xpath>
+        <xpath expr="//meta[@name='twitter:image:alt']" position="attributes">
+            <attribute name="t-att-content">layi_brand['display_name']</attribute>
+        </xpath>
+        <xpath expr="//meta[@name='twitter:site']" position="attributes">
+            <attribute name="t-att-content">layi_brand['short_name']</attribute>
+        </xpath>
+        <xpath expr="//meta[@property='og:image' or @name='twitter:image']" position="attributes">
+            <attribute name="t-att-content">layi_brand['logo_url']</attribute>
+        </xpath>
+    </template>
+
+    <template id="web_frontend_brand" inherit_id="web.frontend_layout">
+        <xpath expr="//header[@id='top']//img" position="attributes">
+            <attribute name="t-attf-src" remove=""/>
+            <attribute name="t-att-src">layi_brand['logo_url']</attribute>
+            <attribute name="t-att-alt">layi_brand['display_name']</attribute>
+        </xpath>
+    </template>
+
+    <template id="web_offline_brand" inherit_id="web.webclient_offline">
+        <xpath expr="//img[contains(@t-attf-src,'odoo_icon')]" position="replace">
+            <img t-att-src="layi_brand['logo_url']" t-att-alt="layi_brand['display_name']"/>
+        </xpath>
+        <xpath expr="//p[contains(text(), 'Odoo')]" position="replace">
+            <p>Check your network connection and come back here. The workspace will load as soon as you're back online.</p>
+        </xpath>
+    </template>
+
+    <template id="web_check_identity_brand" inherit_id="web.check_identity">
+        <xpath expr="//img" position="attributes">
+            <attribute name="t-attf-src" remove=""/>
+            <attribute name="t-att-src">layi_brand['logo_url']</attribute>
+            <attribute name="t-att-alt">layi_brand['display_name']</attribute>
+        </xpath>
+    </template>
+
+    <template id="database_page" name="Reseller database operations brand shell">
+        <html t-att="{'data-layi-brand-version': brand.get('logo_version', 'bundled')}">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <title t-out="brand['page_title']">Layi</title>
+                <link rel="shortcut icon" type="image/svg+xml" t-att-href="brand['icon_url']"/>
+                <link rel="stylesheet" type="text/css" href="/web/static/lib/bootstrap/dist/css/bootstrap.css"/>
+                <link type="text/css" rel="stylesheet" href="/layi_workspace_brand/static/src/scss/brand_public.css"/>
+                <t t-out="0"/>
+            </head>
+            <body class="layi-brand-public">
+                <div class="layi-brand-card">
+                    <img t-att-src="brand['logo_url']" t-att-alt="brand['display_name']"/>
+                    <h1 class="brand-wordmark" t-out="brand['display_name']">Layi</h1>
+                </div>
+            </body>
+        </html>
+    </template>
+</odoo>

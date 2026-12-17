@@ -1,0 +1,27 @@
+.layi-brand-public {
+  min-height: 100vh;
+  padding: 3rem 1rem;
+  background: #f4f7f5;
+  color: #173f35;
+}
+.layi-brand-public .layi-brand-card {
+  margin: 0 auto;
+  max-width: 42rem;
+  padding: 2rem;
+  background: #fff;
+  border: 1px solid #dce5df;
+  border-radius: 1rem;
+}
+.layi-brand-public img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 72px;
+}
+.layi-brand-public .brand-wordmark {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.layi-brand-public a { color: #245f4f; }
+.layi-brand-public .alert { margin-top: 1rem; }
+.layi-brand-public .layi-brand-support { margin-top: 1.25rem; }

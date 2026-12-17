@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_layi_marketing_operator" model="res.groups">
+        <field name="name">Layi Marketing operator</field>
+        <field name="implied_ids" eval="[(4, ref('layi_workspace_auth.group_layi_workspace_browse'))]"/>
+        <field name="comment">Curated native human only; no native Shipping/Settings authority.</field>
+    </record>
+    <!-- Deliberately no model ACL or generic Web/RPC entry point. Only the
+         bounded private native facade below may use upstream business models. -->
+    <record id="access_layi_marketing_document_receipt" model="ir.access">
+        <field name="name">Direct human may read finite registered draft receipts</field>
+        <field name="model_id" ref="model_layi_marketing_document_receipt"/>
+        <field name="group_id" ref="group_layi_marketing_operator"/>
+        <field name="operation">r</field>
+    </record>
+</odoo>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="brand_promotion_message" inherit_id="web.brand_promotion_message" primary="True">
+        <xpath expr="//t" position="replace">
+            <span t-out="layi_brand['display_name']"/>
+            <small t-if="env.user.has_group('base.group_system')" class="text-muted d-block mt-2">Upstream source attribution: Odoo Community; retain source and LGPL notices for operators.</small>
+        </xpath>
+    </template>
+</odoo>

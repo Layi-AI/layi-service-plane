@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_layi_agent_interaction" model="res.groups">
+        <field name="name">Layi Sales Account Research pilot</field>
+        <field name="comment">Named Sales research intent only. No generic ORM, broker or administrator grant.</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="access_layi_agent_interaction_owner" model="ir.access">
+        <field name="name">Layi interaction: owner current-company metadata only</field>
+        <field name="model_id" ref="model_layi_worker_interaction_conversation"/>
+        <field name="group_id" ref="group_layi_agent_interaction"/>
+        <field name="operation">cru</field>
+        <field name="domain">[('owner_id', '=', user.id), ('company_id', '=', user.company_id.id)]</field>
+    </record>
+</odoo>

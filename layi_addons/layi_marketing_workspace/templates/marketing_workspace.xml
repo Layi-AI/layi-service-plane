@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="workspace_layout" name="Layi workspace layout">
+        <html lang="en">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width,initial-scale=1"/>
+                <title t-out="workspace['page_title']"/>
+                <link rel="stylesheet" href="/layi_marketing_workspace/static/src/css/workspace.css"/>
+            </head>
+            <body class="layi-marketing">
+                <header class="layi-header">
+                    <a class="layi-title" href="/layi/marketing"><t t-out="workspace['display_name']"/></a>
+                    <span t-out="workspace['company_name']"/>
+                </header>
+                <nav class="layi-nav" aria-label="Workspace">
+                    <a href="/layi/marketing?page=campaigns">Campaigns</a>
+                    <a href="/layi/marketing?page=mailings">Mailings</a>
+                    <a href="/layi/marketing?page=contacts">Contacts</a>
+                    <a href="/layi/marketing?page=leads">Leads</a>
+                </nav>
+                <main class="layi-content"><t t-out="0"/></main>
+            </body>
+        </html>
+    </template>
+    <template id="workspace">
+        <t t-call="layi_marketing_workspace.workspace_layout">
+            <h1>Campaigns</h1>
+            <p>Review company campaigns and mailing outcomes recorded by the operational system.</p>
+            <section class="layi-card" aria-labelledby="new-draft-title">
+                <h2 id="new-draft-title">New mailing draft</h2>
+                <p class="layi-muted">Creates an unscheduled draft only. Sending and scheduling remain outside this workspace.</p>
+                <form action="/layi/marketing/mailings/draft" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <label for="campaign_id">Campaign</label>
+                    <select id="campaign_id" name="campaign_id" required="required">
+                        <option value="">Select a campaign</option>
+                        <t t-foreach="campaigns" t-as="campaign"><option t-att-value="campaign['id']" t-out="campaign['name']"/></t>
+                    </select>
+                    <label for="subject">Subject</label>
+                    <input id="subject" name="subject" required="required" maxlength="200"/>
+                    <label for="preview">Preview text</label>
+                    <input id="preview" name="preview" maxlength="200"/>
+                    <label for="body_text">Plain-text content</label>
+                    <textarea id="body_text" name="body_text" maxlength="20000"></textarea>
+                    <button type="submit">Create draft</button>
+                </form>
+            </section>
+            <t t-if="not campaigns"><p>No campaigns are available. Contact your workspace administrator to provision a company campaign.</p></t>
+            <ul class="layi-list"><t t-foreach="campaigns" t-as="campaign">
+                <li><a t-att-href="'/layi/marketing/campaigns/%s' % campaign['id']"><span t-out="campaign['name']"/></a><span t-out="campaign['mailing_count']"/> mailings</li>
+            </t></ul>
+        </t>
+    </template>
+    <template id="collection">
+        <t t-call="layi_marketing_workspace.workspace_layout">
+            <h1 t-out="title"/>
+            <p t-if="description" t-out="description" class="layi-muted"/>
+            <t t-if="not rows"><p>No records are available in this workspace.</p></t>
+            <div class="layi-card">
+                <table>
+                    <thead><tr><t t-foreach="columns" t-as="column"><th t-out="column"/></t></tr></thead>
+                    <tbody><tr t-foreach="rows" t-as="row"><td t-foreach="columns" t-as="column" t-out="row.get(column)"/></tr></tbody>
+                </table>
+            </div>
+            <div class="layi-pagination">
+                <t t-if="prev_url"><a t-att-href="prev_url">Previous</a></t>
+                <span>Page <t t-out="page_number"/></span>
+                <t t-if="next_url"><a t-att-href="next_url">Next</a></t>
+            </div>
+        </t>
+    </template>
+    <template id="campaign">
+        <t t-call="layi_marketing_workspace.workspace_layout">
+            <a href="/layi/marketing">← Campaigns</a>
+            <h1 t-out="campaign['name']"/>
+            <t t-if="not mailings['items']"><p>No mailings have been created for this campaign.</p></t>
+            <t t-foreach="mailings['items']" t-as="mailing">
+                <article class="layi-card">
+                    <h2 t-out="mailing['subject']"/>
+                    <dl>
+                        <dt>Status</dt><dd t-out="mailing['source_state']"/>
+                        <dt>Delivery type</dt><dd t-out="mailing['schedule']['type']"/>
+                        <dt>Scheduled for</dt><dd><t t-if="mailing['schedule']['date']" t-out="mailing['schedule']['date']"/><t t-else="">Not scheduled</t></dd>
+                        <dt>Delivered</dt><dd t-out="mailing['outcome']['delivered']"/>
+                        <dt>Opened</dt><dd t-out="mailing['outcome']['opened']"/>
+                        <dt>Bounced</dt><dd t-out="mailing['outcome']['bounced']"/>
+                        <dt>Failed</dt><dd t-out="mailing['outcome']['failed']"/>
+                    </dl>
+                </article>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -5,6 +5,7 @@ _build/
 .*
 !.gitignore
 !.gitkeep
+!.dockerignore
 !.github
 !.mailmap
 !.weblate.json
@@ -51,3 +52,6 @@ package.json
 /man/
 /share/
 /src/
+
+# Session/evidence logs — never committed
+*.log

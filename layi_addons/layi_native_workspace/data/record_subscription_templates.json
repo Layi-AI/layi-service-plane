@@ -1,0 +1,144 @@
+{
+  "_comment": [
+    "Task 48 S5 - per-app attach examples (CONFIG ONLY). ADR-026 D2 attach model + R2.",
+    "This file is NOT loaded by the manifest and adds NO Python per app. Each entry is",
+    "the payload of ONE row of the single governed registry model",
+    "'layi.native.record.subscription' (S0). Provisioning a row is what makes an app",
+    "'have' record events; the default is nothing subscribed. base.automation raises the",
+    "change; the registry row maps a raised change to a bounded worker + authority.",
+    "",
+    "There is exactly ONE generic event type: 'record.changed'. Every row below produces",
+    "the SAME layi.workspace.source-event.v1 envelope (contract=layi.workspace.source-event.v1,",
+    "eventType='record.changed') with the same record payload keys; only the row CONFIG",
+    "(sourceModule/sourceModel/trigger/changeScope/targetWorkerRef/authorityRef) differs.",
+    "The producer (LayiNativeEvents.register/3, S1) and the registry gate",
+    "(LayiNativeRecordSubscription.resolve, S0) are the SAME shared code path for all apps.",
+    "",
+    "Placeholders in angle brackets are per-tenant values supplied by the owning server",
+    "process at provisioning time (bindingId, worker/authority refs, projectRef, company_uuid).",
+    "They are deliberately not real values here so nothing is silently bound."
+  ],
+  "templates": [
+    {
+      "templateId": "project.task.stage_and_state",
+      "domain": "project",
+      "sourceModule": "project",
+      "sourceModel": "project.task",
+      "trigger": "on_stage_set",
+      "changeScope": {
+        "kind": "fields",
+        "fields": ["stage_id", "state"],
+        "description": "Project task moved to a new stage or lifecycle state; the bounded domain confines the raise to those fields."
+      },
+      "configOnly": true,
+      "notes": "project.task.state is a computed/inverse selection (01_in_progress..04_waiting_normal, closed states); stage_id is project.task.type. on_stage_set is a base.automation CREATE/WRITE trigger."
+    },
+    {
+      "templateId": "project.project.stage_create_or_write",
+      "domain": "project",
+      "sourceModule": "project",
+      "sourceModel": "project.project",
+      "trigger": "on_create_or_write",
+      "changeScope": {
+        "kind": "fields",
+        "fields": ["stage_id"],
+        "description": "Project created or edited on its stage; on_create_or_write covers both."
+      },
+      "configOnly": true,
+      "notes": "Second project-domain row demonstrating the SAME event type for a different model/trigger in the same app."
+    },
+    {
+      "templateId": "calendar.event.write_date_range",
+      "domain": "calendar",
+      "sourceModule": "calendar",
+      "sourceModel": "calendar.event",
+      "trigger": "on_create_or_write",
+      "changeScope": {
+        "kind": "fields",
+        "fields": ["date_start", "date_stop", "write_date"],
+        "description": "Calendar event created or its scheduled window / last-write moved; write_date is the Odoo revision stamp."
+      },
+      "configOnly": true,
+      "notes": "Config-only attach to a plain CE model with NO project_ref (nullable per ADR-026). Proves the registry is not project-bound."
+    },
+    {
+      "templateId": "account.move.state_post",
+      "domain": "account",
+      "sourceModule": "account",
+      "sourceModel": "account.move",
+      "trigger": "on_state_set",
+      "changeScope": {
+        "kind": "transition",
+        "fields": ["state"],
+        "oldValue": "draft",
+        "newValue": "posted",
+        "description": "Invoice/entry posted."
+      },
+      "configOnly": true,
+      "notes": "account.move.state selection is draft/posted/cancel. on_state_set fires when the state field is set; the transition scope narrows to draft->posted."
+    },
+    {
+      "templateId": "account.move.state_cancel",
+      "domain": "account",
+      "sourceModule": "account",
+      "sourceModel": "account.move",
+      "trigger": "on_state_set",
+      "changeScope": {
+        "kind": "transition",
+        "fields": ["state"],
+        "oldValue": "posted",
+        "newValue": "cancel",
+        "description": "Posted invoice/entry cancelled."
+      },
+      "configOnly": true,
+      "notes": "Second account row: same (company, module, model, trigger) as the post row but a distinct change_scope_digest, so the registry's UNIQUE(company,module,model,trigger,change_scope_digest) constraint admits it as its own row."
+    }
+  ],
+  "ce_ee_fail_closed": [
+    {
+      "templateId": "appointment.booking.ee_unsupported",
+      "domain": "appointment",
+      "sourceModule": "appointment",
+      "sourceModel": "appointment.booking",
+      "trigger": "on_create_or_write",
+      "changeScope": {
+        "kind": "fields",
+        "fields": ["start", "stop"]
+      },
+      "configOnly": true,
+      "expectedOutcome": "unsupported",
+      "notes": "Appointments is Enterprise (E) and is NOT in the Community checkout. A row referencing it must fail closed: resolve() refuses with 'unsupported' and emits NO event. It must never silently no-op, partially subscribe, or downgrade. Same for 'website_appointment'."
+    },
+    {
+      "templateId": "website_appointment.ee_unsupported",
+      "domain": "appointment",
+      "sourceModule": "website_appointment",
+      "sourceModel": "appointment.booking",
+      "trigger": "on_create_or_write",
+      "changeScope": {
+        "kind": "any"
+      },
+      "configOnly": true,
+      "expectedOutcome": "unsupported",
+      "notes": "Second absent EE module name; proves the fail-closed rule is not special-cased to one string."
+    },
+    {
+      "templateId": "absent_governed_module.unsupported",
+      "domain": "unknown",
+      "sourceModule": "layi_absent_governed_module",
+      "sourceModel": "unknown.record",
+      "trigger": "on_create_or_write",
+      "changeScope": {
+        "kind": "any"
+      },
+      "configOnly": true,
+      "expectedOutcome": "unsupported",
+      "notes": "A wholly absent module. resolve() must refuse 'unsupported' identically - the rule is 'a row may only reference a model whose module is actually installed and governed on this customer's database' (ADR-026 7)."
+    }
+  ],
+  "shared_envelope": {
+    "contract": "layi.workspace.source-event.v1",
+    "eventType": "record.changed",
+    "note": "Every template above yields this exact envelope; only native.payload record fields vary. provider='odoo-community'; nativeRevision monotone per binding; origin in {human,delivery,external}."
+  }
+}
