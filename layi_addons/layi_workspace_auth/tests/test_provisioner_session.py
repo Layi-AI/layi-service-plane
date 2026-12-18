@@ -117,3 +117,18 @@ class TestDirectProvisioning(HttpCase):
     def test_failed_install_does_not_return_success(self):
         response = self.execute(self.command('install_roots',{'roots':['wrong_module']}), acceptDenial=True)
         self.assertFalse(response.get('availableModules'))
+
+    def test_list_applications_returns_the_installable_catalog(self):
+        # The Layi Services surface reads the real Odoo application registry here
+        # instead of a hardcoded list. The read must be scoped, must name the
+        # applications Odoo flags as installable, and must grant nothing.
+        result = self.execute(self.command('list_applications'))
+        self.assertEqual(result.get('applicationId'), self.application)
+        applications = result.get('applications', [])
+        self.assertTrue(applications, 'the catalog must not be empty')
+        by_name = {row['name']: row for row in applications}
+        # `crm` is an installable Odoo application in this source tree.
+        self.assertIn('crm', by_name)
+        for row in applications:
+            self.assertIsInstance(row.get('installed'), bool)
+            self.assertIn(row.get('state'), ('installed', 'uninstalled', 'to upgrade', 'to install'))

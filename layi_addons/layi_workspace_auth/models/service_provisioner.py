@@ -14,7 +14,7 @@ from odoo.tools import config
 from .. import relay
 
 CONTRACT = 'layi.workspace.pilot.v1'
-OPERATIONS = {'read_pilot', 'install_roots', 'provision_human', 'provision_worker', 'current_human'}
+OPERATIONS = {'read_pilot', 'install_roots', 'provision_human', 'provision_worker', 'current_human', 'list_applications'}
 
 
 def _canonical(command):
@@ -40,6 +40,20 @@ def _bounded_body(command):
             or command['issued_at'] > time.time() + 5 or command['issued_at'] < time.time() - 120):
         raise AccessDenied(_('Registered current operator approval is required.'))
     return command['body']
+
+
+def _company_scope(body):
+    """Company/database scope for operations that are not binding-specific.
+
+    `list_applications` reads the whole application registry for the bound
+    company, so it has no binding to name; everything else still requires one.
+    """
+    fields = ('company_id', 'application_id', 'database_ref')
+    if not all(relay._uuid(body.get(key)) for key in fields):
+        raise AccessDenied(_('Exact opaque application reference required.'))
+    if body['database_ref'] != config.get('layi_workspace_auth.native_database_ref'):
+        raise AccessDenied(_('The native application has a different owned database.'))
+    return {key: body[key] for key in fields}
 
 
 def _scope(body):
@@ -96,7 +110,7 @@ class LayiNativeServicePilot(models.AbstractModel):
         table = {
             'read_pilot': self._read_pilot, 'install_roots': self._install_roots,
             'provision_human': self._provision_human, 'provision_worker': self._provision_worker,
-            'current_human': self._current_human,
+            'current_human': self._current_human, 'list_applications': self._list_applications,
         }
         result = table[command['operation']](body)
         self.env['layi.workspace.pilot.operation'].create({'command_id': command['idempotency_id'], 'command_digest': digest, 'result': result})
@@ -104,9 +118,9 @@ class LayiNativeServicePilot(models.AbstractModel):
         return result
 
     @api.model
-    def _register_company(self, body):
-        scope = _scope(body)
-        company = self.env['res.company'].sudo().search([('layi_company_uuid', '=', scope['company_id'])])
+    def _register_company(self, body, scope=_scope):
+        scope_body = scope(body)
+        company = self.env['res.company'].sudo().search([('layi_company_uuid', '=', scope_body['company_id'])])
         if len(company) != 1:
             raise AccessDenied(_('Exactly one configured company is required.'))
         brands = self.env['layi.workspace.brand.config'].sudo().search([])
@@ -137,6 +151,30 @@ class LayiNativeServicePilot(models.AbstractModel):
                 'workerMappings': [{'paperclipWorkerId': w.worker_id,
                                     'nativeUserId': w.native_user_id.id, 'identityRef': w.identity_ref,
                                     'active': w.active} for w in workers]}
+
+    @api.model
+    def _list_applications(self, body):
+        """Every installable business application the registry can offer.
+
+        Read-only: it reports `ir.module.module` rows flagged `application`, so
+        the Layi Services surface lists the real catalog instead of a hardcoded
+        set. It grants nothing — activation still goes through `install_roots`
+        with the fixed reviewed roots — and it is scoped to the registered
+        company like every other bounded operation.
+        """
+        self._register_company(body, scope=_company_scope)
+        modules = self.env['ir.module.module'].sudo().search([
+            ('application', '=', True),
+            ('state', 'in', ('installed', 'uninstalled', 'to upgrade', 'to install')),
+        ], order='shortdesc, name')
+        applications = [{
+            'name': module.name,
+            'label': module.shortdesc or module.name,
+            'summary': module.summary or '',
+            'state': module.state,
+            'installed': module.state == 'installed',
+        } for module in modules]
+        return {'contract': CONTRACT, 'applicationId': body['application_id'], 'applications': applications}
 
     @api.model
     def _person(self, mapping):
