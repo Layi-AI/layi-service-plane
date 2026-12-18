@@ -26,6 +26,16 @@ class TestWorkspaceBrandRendering(HttpCase):
         self.assertIn(response.status_code, (301, 302, 303))
         self.assertTrue(response.headers['Location'].startswith('/app'))
 
+    def test_odoo_paths_redirect_to_the_layi_app_alias(self):
+        # A direct `/odoo` visit (or a bookmarked `/odoo/<sub>`) must never keep
+        # the vendor name in the address bar; it bounces to `/app`.
+        root = self.url_open('/odoo', allow_redirects=False)
+        self.assertIn(root.status_code, (301, 302, 303))
+        self.assertEqual(root.headers['Location'], '/app')
+        sub = self.url_open('/odoo/crm', allow_redirects=False)
+        self.assertIn(sub.status_code, (301, 302, 303))
+        self.assertEqual(sub.headers['Location'], '/app/crm')
+
     def test_app_path_serves_the_branded_web_client(self):
         self.authenticate('admin', 'admin')
         response = self.url_open('/app')

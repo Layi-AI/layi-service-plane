@@ -71,6 +71,20 @@ class LayiBrandHome(Home):
 
     @route()
     def web_client(self, s_action=None, **kw):
+        # The stock client is reachable at `/odoo` (and `/web`, `/scoped_app`).
+        # A customer must never see the vendor name in the address bar, so a
+        # direct `/odoo...` visit is bounced to the `/app` alias before the
+        # client renders; the redirected request then serves normally.
+        #
+        # `request.httprequest.path` is the inbound path; only the `/odoo`
+        # namespace is rewritten, so `/web` (API/marketing assets) is untouched.
+        path = request.httprequest.path or ""
+        if path == "/odoo" or path.startswith("/odoo/"):
+            target = "/app" + path[len("/odoo"):]
+            query = request.httprequest.query_string
+            if query:
+                target = f"{target}?{query.decode()}"
+            return request.redirect(target, code=303)
         response = super().web_client(s_action=s_action, **kw)
         if isinstance(getattr(response, 'template', None), str) and response.template == 'web.webclient_bootstrap':
             response.qcontext['title'] = current_brand()['page_title']
@@ -79,10 +93,11 @@ class LayiBrandHome(Home):
 
     @route()
     def web_login(self, redirect=None, **kw):
-        # Keep the customer on the Layi app path: Odoo's default post-login
-        # destination is `/odoo`, which would put the vendor name in the URL.
-        # Translate an `/odoo`-rooted redirect target to its `/app` alias.
-        if isinstance(redirect, str) and (redirect == "/odoo" or redirect.startswith("/odoo/")):
+        # Keep the customer on the Layi app path. Odoo's default post-login
+        # destination is `/odoo`; translate any `/odoo`-rooted redirect target
+        # (bare, with a subpath, or with a query) to its `/app` alias so the
+        # vendor name never reaches the login URL or the post-login URL.
+        if isinstance(redirect, str) and (redirect == "/odoo" or redirect.startswith("/odoo/") or redirect.startswith("/odoo?")):
             redirect = "/app" + redirect[len("/odoo"):]
         response = super().web_login(redirect=redirect, **kw)
         # Avoid upstream's generic employee screen diagnostic in public login;

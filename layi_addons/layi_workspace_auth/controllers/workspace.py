@@ -16,6 +16,26 @@ RESPONSE_HEADERS = {
     'Referrer-Policy': 'no-referrer',
 }
 
+# Service key (Layi binding) -> the branded app path its customer lands on after
+# the one-time handoff authenticates them. `/app/<app>` is the Layi-branded alias
+# of Odoo's web client, so the vendor name never appears in a customer URL. The
+# value is the Odoo application the service activates.
+SERVICE_APP_PATHS = {
+    'sales': '/app/crm',
+    'marketing': '/app/mass_mailing',
+}
+DEFAULT_APP_PATH = '/app'
+
+
+def _app_path_for_session(req):
+    """The branded app path for the mapping the current session was bound to."""
+    mapping_id = req.session.context.get('layi_native_mapping_id')
+    service_key = None
+    if mapping_id:
+        mapping = req.env['layi.workspace.mapping'].browse(mapping_id).exists()
+        service_key = mapping.service_key if mapping else None
+    return SERVICE_APP_PATHS.get(service_key, DEFAULT_APP_PATH)
+
 
 class LayiWorkspaceAuthController(http.Controller):
     @http.route(
@@ -64,9 +84,12 @@ class LayiWorkspaceAuthController(http.Controller):
                 assertion = request.params.get('assertion', '')
             if not assertion:
                 raise AccessDenied(_('Missing one-time native handoff assertion.'))
-            request.env['layi.workspace.native.member.session'].authenticate_mapping(assertion, token_hash)
-            return request.redirect('/layi/marketing', 303)
-        except (AccessDenied, AssertionError, ValueError, TypeError, KeyError) as error:
+            user, _company = request.env['layi.workspace.native.member.session'].authenticate_mapping(assertion, token_hash)
+            # Land the just-authenticated customer on the branded app path for the
+            # service they opened (`/app/<app>`), never on a vendor path or a
+            # marketing-specific route. The mapping is the authority for which app.
+            return request.redirect(_app_path_for_session(request), 303)
+        except (AccessDenied, AssertionError, ValueError, TypeError, KeyError):
             return request.make_json_response({'error': 'invalid_workspace_browser_entry', 'sessionIssued': False},
                                               headers=RESPONSE_HEADERS, status=401)
 
