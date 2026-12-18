@@ -20,6 +20,25 @@ class TestWorkspaceBrandRendering(HttpCase):
         self.assertEqual(self.url_open(brand['icon_url']).status_code, 200)
         self.assertEqual(self.url_open(brand['icon_url']).headers['Content-Security-Policy'], "default-src 'none'; sandbox; style-src 'unsafe-inline'")
 
+    def test_root_lands_on_the_layi_app_path_not_odoo(self):
+        # A customer must never see the vendor name in the address bar.
+        response = self.url_open('/', allow_redirects=False)
+        self.assertIn(response.status_code, (301, 302, 303))
+        self.assertTrue(response.headers['Location'].startswith('/app'))
+
+    def test_app_path_serves_the_branded_web_client(self):
+        self.authenticate('admin', 'admin')
+        response = self.url_open('/app')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(self.env['layi.workspace.brand'].public()['display_name'], response.text)
+        self.assertNotIn('/web/static/img/favicon.ico', response.text)
+
+    def test_login_redirect_target_is_translated_off_odoo(self):
+        # Odoo's default post-login destination is `/odoo`; it must become `/app`.
+        response = self.url_open('/web/login?redirect=%2Fodoo%2Fcrm', allow_redirects=False)
+        self.assertIn(response.status_code, (200, 303))
+        self.assertNotIn('/odoo', response.headers.get('Location', ''))
+
     def test_frontend_session_has_runtime_pwa_name(self):
         response = self.url_open('/web/login')
         self.assertEqual(response.status_code, 200)

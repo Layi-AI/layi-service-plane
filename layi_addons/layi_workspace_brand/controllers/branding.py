@@ -11,6 +11,7 @@ from odoo.tools.translate import _
 from odoo.addons.web.controllers.binary import Binary
 from odoo.addons.web.controllers.database import Database
 from odoo.addons.web.controllers.home import Home
+from odoo.addons.web.controllers.utils import is_user_internal
 from odoo.addons.web.controllers.webmanifest import WebManifest
 
 
@@ -45,6 +46,30 @@ class LayiBrandBinary(Binary):
 
 class LayiBrandHome(Home):
     @route()
+    def index(self, s_action=None, db=None, **kw):
+        """Land the customer on the Layi app path, not Odoo's `/odoo`.
+
+        Odoo's stock root redirects to `/odoo`, which puts the vendor name in
+        the address bar and in every bookmarked URL. The customer-facing
+        application path is `/app` (an alias of Odoo's web client), so an
+        anonymous root visit goes to the Layi login with a Layi redirect target.
+        """
+        if request.db and request.session.uid and not is_user_internal(request.session.uid):
+            return request.redirect_query('/web/login_successful', query=request.params)
+        return request.redirect_query('/app', query=request.params)
+
+    @route(['/app', '/app/<path:subpath>'], type='http', auth='none', readonly=False)
+    def app_client(self, s_action=None, subpath=None, **kw):
+        """Serve the web client under the Layi `/app` path.
+
+        This is the customer-visible alias of Odoo's `/odoo`-namespaced web
+        client: the address bar stays on `/app/...` while the same native client
+        (and its native routes/assets) loads behind it. It introduces no new
+        authority — the session, database selection and ACL checks are Odoo's.
+        """
+        return super().web_client(s_action=s_action, **kw)
+
+    @route()
     def web_client(self, s_action=None, **kw):
         response = super().web_client(s_action=s_action, **kw)
         if isinstance(getattr(response, 'template', None), str) and response.template == 'web.webclient_bootstrap':
@@ -54,6 +79,11 @@ class LayiBrandHome(Home):
 
     @route()
     def web_login(self, redirect=None, **kw):
+        # Keep the customer on the Layi app path: Odoo's default post-login
+        # destination is `/odoo`, which would put the vendor name in the URL.
+        # Translate an `/odoo`-rooted redirect target to its `/app` alias.
+        if isinstance(redirect, str) and (redirect == "/odoo" or redirect.startswith("/odoo/")):
+            redirect = "/app" + redirect[len("/odoo"):]
         response = super().web_login(redirect=redirect, **kw)
         # Avoid upstream's generic employee screen diagnostic in public login;
         # retain whether access was rejected and keep credentials/session native.
