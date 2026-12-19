@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: LGPL-3.0-or-later */
+#layi-manager, #layi-widgets { color: #172033; overflow-wrap: anywhere; }
+#layi-manager details { padding: 1rem; background: #f0f6ff; border-radius: .8rem; border: 1px solid #b4c8e5; }
+#layi-manager summary { cursor: pointer; color: #184575; font-weight: 650; }
+#layi-manager fieldset { border: 0; padding: 0; min-width: 0; }
+#layi-manager p { white-space: pre-wrap; margin-block: .6rem; }
+#layi-manager label { display: grid; gap: .25rem; margin-top: .6rem; }
+#layi-manager :is(select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; padding: .6rem; border: 1px solid #94a7bd; background: white; color: inherit; border-radius: .4rem; font: inherit; }
+#layi-manager button, #layi-widgets button { padding: .45rem .8rem; margin: .3rem .5rem .3rem 0; border: 1px solid #3156a3; border-radius: .45rem; background: white; color: #244681; cursor: pointer; }
+#layi-manager button[type=submit] { background: #244681; color: white; }
+#layi-manager button:disabled { opacity: .65; cursor: not-allowed; }
+#layi-widgets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
+#layi-widgets [data-widget] { background: white; margin: 0 !important; min-width: 0; overflow-x: auto; }
+#layi-widgets [data-widget] > button { align-self: start; }

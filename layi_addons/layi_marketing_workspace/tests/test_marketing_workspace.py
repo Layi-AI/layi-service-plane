@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 import uuid
+from datetime import datetime
 from unittest.mock import patch
 
 from odoo import Command
@@ -11,6 +12,33 @@ from .common import APPLICATION, DATABASE, MarketingFixture
 class TestMarketingWorkspace(MarketingFixture):
     def setUp(self):
         super().setUp()
+
+    def test_overview_filters_drafts_and_non_production_traces(self):
+        mailings = self.env['mailing.mailing']
+        local = mailings.create({'subject': 'Local', 'layi_company_id': self.company.id})
+        foreign = mailings.create({'subject': 'Other', 'layi_company_id': self.other_company.id})
+        overview = self.executed('marketing.overview.read', {})['records']
+        self.assertEqual(overview['draft_count'], 1)
+        self.assertFalse(overview['days'])
+        self.assertEqual(self.executed('marketing.overview.read', {'record': local.id})['records']['record']['subject'], 'Local')
+        self.assertFalse(self.executed('marketing.overview.read', {'record': foreign.id})['records']['record'])
+        for mailing in (local, foreign):
+            mailing.write({'state': 'done', 'sent_date': '2026-12-01 12:00:00'})
+            for status, test in [('sent', False), ('bounce', True)]:
+                contact = self.contact(f'{mailing.subject}-{status}', mailing.layi_company_id)
+                self.env['mailing.trace'].create({'model': 'mailing.contact', 'res_id': contact.id,
+                                                  'mass_mailing_id': mailing.id, 'trace_status': status,
+                                                  'is_test_trace': test})
+        with patch('odoo.fields.Datetime.now', return_value=datetime(2026, 12, 2)):
+            result = self.executed('marketing.overview.read', {})['records']
+            self.assertEqual(result['days'], [('2026-12-01', 1, 0)])
+            html = self.env['ir.ui.view']._render_template('layi_marketing_workspace.overview', {
+                'overview': result, 'day': None, 'workspace': {
+                    'page_title': 'Marketing', 'display_name': 'Marketing', 'company_name': self.company.name,
+                },
+            })
+            self.assertIn('<meter', str(html))
+            self.assertIn('day=2026-12-01', str(html))
 
     def test_direct_company_browse_and_exact_masking(self):
         included = self.contact('Company contact', self.company)

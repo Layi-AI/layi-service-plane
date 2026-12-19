@@ -76,6 +76,7 @@ class LayiWorkspaceHandoff(models.AbstractModel):
         mapping = self.env['layi.workspace.mapping'].sudo().bind(
             command['actor']['userId'], expected['nativeDatabaseRef'], context['roles'],
             company_uuid=expected['companyId'], project_id=expected['customerProjectId'],
+            application_id=expected['applicationId'], service_key=expected['serviceKey'],
         )
         if (mapping.application_id != expected['applicationId'] or mapping.service_key != expected['serviceKey']
                 or len(mapping) != 1):
@@ -135,7 +136,8 @@ class LayiWorkspaceMapping(models.Model):
         for mapping in self:
             mapping.scope_key = mapping.customer_project_id or 'direct'
     @api.model
-    def bind(self, actor_id, database_ref, roles, company_uuid=None, company_id=None, project_id=None):
+    def bind(self, actor_id, database_ref, roles, company_uuid=None, company_id=None, project_id=None,
+             application_id=None, service_key=None):
         """Exact native mirror binding, not email/member/admin resolution.
 
         A native administrator mirrors approved Paperclip mapping after provisioning.
@@ -146,6 +148,8 @@ class LayiWorkspaceMapping(models.Model):
             ('actor_user_id', '=', actor_id), ('native_database_ref', '=', database_ref),
             ('active', '=', True), ('customer_project_id', '=', project_id),
         ]
+        if application_id is not None or service_key is not None:
+            domain.extend([('application_id', '=', application_id), ('service_key', '=', service_key)])
         if bool(company_uuid is None) == bool(company_id is None):
             raise AccessDenied(_('Exact company identifier required.'))
         if company_uuid is None:
@@ -174,6 +178,17 @@ class LayiWorkspaceMapping(models.Model):
                     raise AccessDenied(_('Direct and project mappings cannot change scope type.'))
         return super().write(values)
 
+    def _check_direct_service_user(self, user):
+        self.ensure_one()
+        sales = user.has_group('layi_workspace_auth.group_sales_overview')
+        marketing_group = 'layi_marketing_workspace.group_layi_marketing_operator'
+        marketing = bool(self.env.ref(marketing_group, raise_if_not_found=False)) and user.has_group(marketing_group)
+        if (user != self.native_user_id or user.id in (1, self.env.ref('base.user_admin').id)
+                or user.company_id != self.company_id or self.customer_project_id
+                or sales != (self.service_key == 'sales') or marketing != (self.service_key == 'marketing')
+                or sales and self.mapped_roles != ['browse']):
+            raise AccessDenied(_('A distinct ordinary native user for this direct service is required.'))
+
     def _validate_company_grants(self, service_key, purpose, company_uuid=None):
         user, company = self._validate_grants(service_key, purpose)
         if company_uuid is not None and company.layi_company_uuid != company_uuid:
@@ -195,7 +210,7 @@ class LayiWorkspaceMapping(models.Model):
                 or user.has_group('base.group_system')
                 or user.has_group('base.group_erp_manager')
                 or self.company_id not in user.company_ids or len(user.company_ids) != 1
-                or not service_key or service_key not in ('sales', 'marketing')):
+                or self.service_key != service_key or service_key not in ('sales', 'marketing')):
             raise AccessDenied(_('Native human requires an exclusive nonadmin company workspace.'))
         # Company staff cannot be the service-worker identity, public user or portal.
         if user.has_group('layi_crm_scope.group_layi_crm_service'):

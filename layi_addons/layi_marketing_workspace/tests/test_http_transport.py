@@ -32,6 +32,16 @@ class TestMarketingNativeHttp(MarketingFixture, HttpCase):
         self.assertEqual(len(mailing), 1)
         self.assertEqual((mailing.state, mailing.schedule_date, mailing.layi_company_id), ('draft', False, self.company))
 
+    def test_password_session_has_no_record_interaction(self):
+        url = '/layi/marketing/campaigns/%s' % self.campaign.id
+        page = self.url_open(url)
+        self.assertNotIn('name="revision"', page.text)
+        csrf = self.url_open('/layi/marketing').text.split('name="csrf_token" value="')[1].split('"')[0]
+        response = self.url_open(url + '/activity', data={
+            'csrf_token': csrf, 'intent': 'ask', 'revision': '0' * 64, 'body': 'Review',
+        })
+        self.assertEqual(response.status_code, 403)
+
     def test_api_is_finite_not_generic_model_access(self):
         response = self.url_open('/layi/v1/marketing/shipping', data=json.dumps({'operation': 'mass_mailing.action_send', 'body': {}}), headers={'Content-Type': 'application/json', 'X-CSRF-Token': self.url_open('/layi/marketing').text.split('name="csrf_token" value="')[1].split('"')[0]})
         self.assertEqual(response.status_code, 404)

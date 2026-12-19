@@ -110,11 +110,12 @@ class LayiWorkerInteractionConversation(models.Model):
             raise ValidationError(_('Upgrade this addon to initialize the immutable worker binding column.'))
         mappings = self.env['layi.workspace.mapping'] if 'layi.workspace.mapping' in self.env.registry else None
         for vals in vals_list:
-            if vals.get('project_uuid') is None:
-                # Char fields represent a nullable direct project as False in the ORM.
+            # Validate JSON null before converting it to the ORM's empty Char.
+            project = vals.get('project_uuid')
+            if project is None:
                 vals['project_uuid'] = False
             if (not uuid4(vals.get('agent_uid'))
-                    or not uuid4(vals.get('project_uuid'), nullable=True)
+                    or not uuid4(project, nullable=True)
                     or not uuid4(vals.get('application_uuid'))
                     or vals.get('owner_id') != self.env.user.id
                     or vals.get('company_id') != self.env.company.id

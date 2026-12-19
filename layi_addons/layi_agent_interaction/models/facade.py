@@ -111,7 +111,7 @@ class LayiAgentInteraction(models.AbstractModel):
             raise AccessDenied(_('Native workspace staff mapping is not installed.'))
         mappings = user.env['layi.workspace.mapping'].with_context(active_test=False).search([
             ('native_user_id', '=', user.id), ('company_id', '=', company.id),
-            ('application_id', '=', application), ('customer_project_id', '=', project),
+            ('application_id', '=', application), ('customer_project_id', '=', project or False),
             ('service_key', '=', 'sales'), ('active', '=', True),
         ], limit=2)
         if len(mappings) != 1:
@@ -215,6 +215,9 @@ class LayiAgentInteraction(models.AbstractModel):
 
     def _open(self, recording, agent_uid):
         binding = self._binding(recording, purpose='browse')
+        return self._open_bound(binding, recording, agent_uid)
+
+    def _open_bound(self, binding, recording, agent_uid, prompt=None):
         self.env.cr.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', [
             f'{self.env.user.id}:{binding["record"]._name}:{binding["record"].id}',
         ])
@@ -227,6 +230,8 @@ class LayiAgentInteraction(models.AbstractModel):
         if existing:
             # One current row per owner+record is intentional. A different
             # selected worker is a conflict, never a silent retarget/new run.
+            if prompt is not None:
+                raise AccessDenied(_('An interaction already exists. Refresh before replying.'))
             self._owned(binding, existing.conversation_id, agent_uid)
             return self._invoke('current', binding, existing, {'since_seq': 0})
         if config_value(self.env, 'adapter') in (None, '', 'disabled'):
@@ -235,6 +240,8 @@ class LayiAgentInteraction(models.AbstractModel):
         self.env.cr.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', [conversation_id])
         values = {'context': {'kind': 'sales_account_research'}, 'agent_uid': agent_uid, 'request_id': str(uuid.uuid4()),
                   'summary': f'Sales Account Research for authorized {recording["model"]} record.'}
+        if prompt is not None:
+            values['prompt'] = prompt
         envelope = self._envelope('open', binding, conversation_id, values)
         row = self.env['layi.worker.interaction.conversation'].create({
             'conversation_id': conversation_id, 'owner_id': self.env.user.id,

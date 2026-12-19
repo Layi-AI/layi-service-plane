@@ -37,6 +37,12 @@ class TestInteractionHttp(InteractionFixture, HttpCase):
                    lambda user, credential, env: {'uid': user.id, 'auth_method': 'password', 'mfa': 'default'}):
             self.authenticate(self.user.login, self.user.login)
         token = self.csrf_token()
+        panel = f'/layi/sales/{self.lead.id}/worker'
+        self.assertEqual(self.url_open(panel, data={'intent': 'catalog'}).status_code, 400)
+        # An ordinary Odoo login, even with the interaction group, is not a mapped browser session.
+        denied = self.url_open(panel, data={'intent': 'catalog', 'csrf_token': token})
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.json(), {'error': 'worker_unavailable'})
         response = self.call_current(token=token)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()['result']['state'], 'pending_ui_adaptation')

@@ -114,6 +114,27 @@ class TestDirectProvisioning(HttpCase):
         self.assertEqual(captured[0][0],worker['identityRef'])
         self.assertNotIn('credential',repr(worker))
 
+    def test_one_actor_two_direct_services(self):
+        bindings = {key: str(uuid.uuid4()) for key in ('sales', 'marketing')}
+        people = {}
+        with patch.dict(config.options.maps[0], {
+            f'layi_workspace_auth.{key}_service_binding_id': value for key, value in bindings.items()
+        }):
+            for key, binding in bindings.items():
+                roles = ['browse'] if key == 'sales' else ['browse', 'operate']
+                people[key] = self.execute(self.command('provision_human', {
+                    'actor_user_id': self.current_actor, 'display_name': 'Direct member',
+                    'service_key': key, 'binding_id': binding, 'roles': roles,
+                    'issuer': 'local:credential', 'subject': self.current_actor,
+                    'identity_claim_type': 'configured_local_credential', 'mapping_evidence_ref': str(uuid.uuid4()),
+                }))
+            self.assertNotEqual(people['sales']['nativeUserId'], people['marketing']['nativeUserId'])
+            for key, binding in bindings.items():
+                scope = {'binding_id': binding, 'service_key': key}
+                self.assertEqual(self.execute(self.command('read_pilot', scope))['humanMappings'], [people[key]])
+                other = 'marketing' if key == 'sales' else 'sales'
+                self.execute(self.command('read_pilot', dict(scope, binding_id=bindings[other])), acceptDenial=True)
+
     def test_failed_install_does_not_return_success(self):
         response = self.execute(self.command('install_roots',{'roots':['wrong_module']}), acceptDenial=True)
         self.assertFalse(response.get('availableModules'))

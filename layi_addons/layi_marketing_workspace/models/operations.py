@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Finite native model operations; no user-supplied model, method or domain."""
 
+from datetime import date, datetime, timedelta
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessDenied, AccessError, UserError
 from odoo.tools import config
+
+from ..outcomes import daily_outcomes, period_totals
 
 
 MAX_ID = 2147483647
@@ -19,6 +23,7 @@ class LayiMarketingOperations(models.AbstractModel):
             raise AccessDenied(_('Native elevated environment cannot invoke a customer marketing view.'))
         handlers = {
             'marketing.campaigns.read': self._read_campaigns,
+            'marketing.overview.read': self._overview,
             'marketing.mailings.read': self._read_mailings,
             'marketing.mailings.draft.create': self._create_draft,
             'marketing.mailings.draft.prepare_from_source': self._prepare_from_source,
@@ -32,6 +37,7 @@ class LayiMarketingOperations(models.AbstractModel):
             ('native_database_ref', '=', self.env.context.get('layi_marketing_database_ref')),
         ], limit=2)
         if (len(mapping) != 1 or bool(mapping.customer_project_id) or not mapping.active
+                or self.env.company != mapping.company_id or self.env.companies != mapping.company_id
                 or self.env.uid != mapping.native_user_id.id
                 or not self.env.user.has_group('layi_marketing_workspace.group_layi_marketing_operator')
                 or self.env.context.get('layi_marketing_database_ref') != config.get('layi_marketing_workspace.native_database_ref')):
@@ -91,6 +97,44 @@ class LayiMarketingOperations(models.AbstractModel):
         if value is not None and (type(value) is not int or not 1 <= value <= MAX_ID):
             raise UserError(_('%s must be a positive native record identifier.', field))
         return value
+
+    def _overview(self, body):
+        if set(body) - {'record', 'day'} or len(body) > 1:
+            raise UserError(_('Choose a single mailing or send date.'))
+        now = fields.Datetime.now()
+        start = datetime.combine(now.date() - timedelta(days=27), datetime.min.time())
+        mailings = self.env['mailing.mailing']
+        domain = [('layi_company_id', '=', self.env.context['layi_marketing_company_id']),
+                  ('mailing_type', '=', 'mail'), ('is_template', '=', False), ('active', '=', True)]
+        drafts = domain + [('state', '=', 'draft')]
+        sent = domain + [('state', '=', 'done'), ('sent_date', '>=', start), ('sent_date', '<=', now)]
+        if 'record' in body:
+            record_id = self._exact_id(body['record'])
+            mailing = mailings.search(fields.Domain('id', '=', record_id) & (fields.Domain(drafts) | fields.Domain(sent)), limit=1)
+            return {'record': {'subject': mailing.subject, 'state': mailing.state, 'sent': mailing.sent_date,
+                               'preview': mailing.preview} if mailing else None}
+        if 'day' in body:
+            try:
+                day = date.fromisoformat(body['day'])
+            except (ValueError, TypeError) as error:
+                raise UserError(_('Invalid send date.')) from error
+            if not start.date() <= day <= now.date():
+                raise UserError(_('Send date outside the reporting period.'))
+            sent += [('sent_date', '>=', datetime.combine(day, datetime.min.time())),
+                     ('sent_date', '<=', datetime.combine(day, datetime.max.time()))]
+        sends = mailings.search_fetch(sent, ['sent_date'], order='sent_date desc, id desc')
+        grouped = self.env['mailing.trace']._read_group(
+            [('mass_mailing_id', 'in', sends.ids), ('trace_type', '=', 'mail'), ('is_test_trace', '=', False)],
+            ['mass_mailing_id', 'trace_status'], ['__count'],
+        ) if sends else []
+        queue = sends[:50] if body else mailings.search(drafts, order='write_date desc, id desc', limit=50)
+        days = daily_outcomes(sends, grouped)
+        undated = domain + [('state', '=', 'done'), ('sent_date', '=', False)]
+        return {'days': days, 'refreshed': now, 'start': start.date(),
+                'periods': period_totals(days, (now.date() - timedelta(days=13)).isoformat()),
+                'undated': mailings.search_count(undated),
+                'draft_count': mailings.search_count(drafts), 'send_count': len(sends),
+                'queue': [(item.id, item.subject) for item in queue]}
 
     def _read_campaigns(self, body):
         limit, offset = self._finite_paging(body, {'id', 'limit', 'offset'})

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="sales_context" inherit_id="layi_workspace_auth.sales_overview">
+        <xpath expr="//h1" position="after">
+            <t t-set="shell" t-value="overview.get('workbench')"/>
+            <t t-set="desk" t-value="overview.get('desk')"/>
+            <t t-call="layi_workbench_context.manager"/>
+            <t t-if="not overview.get('record')">
+                <t t-if="stage" t-set="shell" t-value="None"/>
+                <t t-call="layi_workbench_context.panel"/>
+            </t>
+        </xpath>
+    </template>
+    <template id="manager" name="App manager">
+        <t t-if="shell">
+            <link rel="stylesheet" href="/layi_workbench_context/static/src/manager.css"/>
+            <aside id="layi-manager" aria-label="App manager" t-att-data-binding="shell['binding']"
+                   t-att-data-csrf="shell['csrf']" t-att-data-base="desk and desk.get('base')"/>
+            <script defer="defer" src="/layi_workbench_context/static/src/manager.js"/>
+        </t>
+    </template>
+    <template id="panel" name="Company context and worker activity">
+        <aside id="layi-dashboard" aria-label="Company context" t-att-data-binding="shell and shell['binding']"
+               t-att-data-service="shell and shell['service']" t-att-data-csrf="shell and shell['csrf']">
+            <t t-if="shell">
+                <link rel="stylesheet" href="/layi_workbench_context/static/src/layout.css"/>
+                <div id="layi-editor"/>
+                <script defer="defer" src="/layi_workbench_context/static/src/layout.js"/>
+            </t>
+            <p t-if="not desk">Company goals, knowledge and budget are unavailable. Refresh after the workspace connection is restored.</p>
+            <t t-else="">
+                <p>Company context · <time t-att-datetime="desk['asOf']" t-out="desk['refreshed']"/></p>
+            </t>
+            <div id="layi-widgets">
+                <section class="layi-card card card-body" data-widget="goals" data-label="Goals" t-if="desk">
+                <h3><a t-att-href="desk['base'] + '/goals'" target="_blank" rel="noopener noreferrer">Goals</a></h3>
+                <ul t-if="desk['goals']">
+                    <li t-foreach="desk['goals']" t-as="goal">
+                        <a t-att-href="desk['base'] + '/goals/' + goal['id']" target="_blank" rel="noopener noreferrer" t-out="goal['title']"/>
+                        <span t-if="goal['targetValue'] is not None"> · <t t-out="goal['currentValue'] if goal['currentValue'] is not None else 'Not measured'"/> / <t t-out="goal['targetValue']"/> <t t-out="goal['unit'] or ''"/></span>
+                        <small> · Updated <t t-out="goal['updatedAt']"/></small>
+                    </li>
+                </ul>
+                </section>
+                <section class="layi-card card card-body" data-widget="knowledge" data-label="Knowledge" t-if="desk">
+                    <h3><a t-att-href="desk['base'] + '/company/knowledge'" target="_blank" rel="noopener noreferrer">Knowledge</a></h3>
+                    <p>Review the sources, company guidance and lessons available to your team.</p>
+                </section>
+                <section class="layi-card card card-body" data-widget="budget" data-label="Workforce budget" t-if="desk">
+                <h3><a t-att-href="desk['base'] + '/activity/budgets'" target="_blank" rel="noopener noreferrer">Workforce budget</a></h3>
+                <p t-if="desk['budgetMonthlyCents'] is not None">
+                    Monthly workforce spend: $<t t-out="'%.2f' % (desk['spentMonthlyCents'] / 100)"/>
+                    <t t-if="desk['budgetMonthlyCents']"> of $<t t-out="'%.2f' % (desk['budgetMonthlyCents'] / 100)"/></t>
+                    <t t-else=""> · No company limit set</t>. This is not an ad spend allowance.
+                </p>
+                </section>
+                <section class="layi-card card card-body" data-widget="activity" data-label="Worker activity" t-if="desk">
+                <h3>Your recent worker activity</h3>
+                <div id="layi-recent"/>
+                <p id="layi-no-activity" t-if="not desk['interactions']">No linked worker updates for this service.</p>
+                <ul t-else="">
+                    <li t-foreach="desk['interactions']" t-as="item">
+                        <a t-att-href="desk['base'] + '/issues/' + item['taskId']" target="_blank" rel="noopener noreferrer" t-out="item['status'].replace('_', ' ').capitalize()"/>
+                        · <t t-out="item['updatedAt']"/>
+                    </li>
+                </ul>
+                </section>
+            </div>
+        </aside>
+    </template>
+</odoo>

@@ -2,9 +2,8 @@
 """Native bounded service installer and distinct ordinary human/worker identities."""
 import hashlib
 import hmac
-import secrets
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import uuid
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import AccessDenied
@@ -15,6 +14,35 @@ from .. import relay
 
 CONTRACT = 'layi.workspace.pilot.v1'
 OPERATIONS = {'read_pilot', 'install_roots', 'provision_human', 'provision_worker', 'current_human', 'list_applications'}
+
+
+BASE_ROOTS = {
+    'sales': ['crm', 'layi_crm_scope', 'layi_workspace_auth', 'layi_workspace_brand'],
+    'marketing': ['crm', 'mass_mailing', 'layi_crm_scope', 'layi_workspace_auth',
+                  'layi_workspace_brand', 'layi_marketing_workspace'],
+}
+SERVICE_ROOTS = {'sales': 'layi_agent_interaction', 'marketing': 'layi_marketing_ads'}
+CONTEXT_ROOT = 'layi_workbench_context'
+
+
+def _reviewed_roots(service, roots):
+    for key, base in BASE_ROOTS.items():
+        if service is None or key == service:
+            extra = SERVICE_ROOTS[key]
+            if roots in (base, base + [extra], base + [CONTEXT_ROOT], base + [CONTEXT_ROOT, extra]):
+                return roots
+    raise AccessDenied('Only fixed reviewed direct-service roots are accepted')
+
+
+def verify_operator_command(raw, supplied):
+    # Sign the original UTF-8 bytes. Re-serializing JSON can change escaping and whitespace.
+    if len(raw) > relay.MAX_CONTEXT_BYTES or not supplied.isascii():
+        raise AccessDenied('Invalid native operator command')
+    payload, marker, signature = supplied.rpartition('.')
+    expected = relay.sign_blob(raw, relay.decode_key('layi_workspace_auth.provisioning_secret'))
+    if not marker or payload.encode() != raw or not hmac.compare_digest(signature, expected):
+        raise AccessDenied('Untrusted native operator command')
+    return relay._load(payload, relay.MAX_CONTEXT_BYTES)
 
 
 def _canonical(command):
@@ -31,12 +59,12 @@ def _bounded_body(command):
     if not isinstance(command, dict):
         raise AccessDenied(_('A command envelope is required.'))
     required = {'contract', 'operation', 'issued_at', 'idempotency_id', 'actor_user_id', 'body'}
-    if set(command) != required or command['contract'] != CONTRACT or command['operation'] not in OPERATIONS:
+    if set(command) != required or command['contract'] != CONTRACT or not isinstance(command['operation'], str) or command['operation'] not in OPERATIONS:
         raise AccessDenied('Bounded native operation envelope required')
     if (not relay._uuid(command['idempotency_id']) or not relay._string(command['actor_user_id'])
             or command['actor_user_id'] != config.get('layi_workspace_auth.provisioning_actor_user_id')
             or not isinstance(command['body'], dict)
-            or not request or request.session.uid
+            or not request or request.session.uid or type(command['issued_at']) is not int
             or command['issued_at'] > time.time() + 5 or command['issued_at'] < time.time() - 120):
         raise AccessDenied(_('Registered current operator approval is required.'))
     return command['body']
@@ -57,12 +85,26 @@ def _company_scope(body):
 
 
 def _scope(body):
-    fields = ('company_id', 'application_id', 'binding_id', 'database_ref')
-    if not all(relay._uuid(body.get(key)) for key in fields):
-        raise AccessDenied(_('Exact opaque application reference required.'))
-    if body['database_ref'] != config.get('layi_workspace_auth.native_database_ref'):
-        raise AccessDenied(_('The native application has a different owned database.'))
-    return {key: body[key] for key in fields}
+    scope = _company_scope(body)
+    binding = body.get('binding_id', body.get('service_binding_id'))
+    if not relay._uuid(binding):
+        raise AccessDenied('Exact binding required')
+    service = body.get('service_key')
+    if service is None:
+        # Older reads and installs name only the binding. Infer the service when
+        # any per-service configuration exists; never widen a scoped read.
+        configured = {key: config.get(f'layi_workspace_auth.{key}_service_binding_id') for key in BASE_ROOTS}
+        if any(value is not None for value in configured.values()):
+            matches = [key for key, value in configured.items() if value == binding]
+            if not matches:
+                matches = [key for key, value in configured.items() if value is None]
+            if len(matches) != 1:
+                raise AccessDenied('Ambiguous or unknown service binding')
+            service = matches[0]
+    expected = relay.service_binding_id(service) if service is not None else config.get('layi_workspace_auth.service_binding_id')
+    if binding != expected:
+        raise AccessDenied('Wrong service binding')
+    return dict(scope, binding_id=binding, service_key=service)
 
 
 class LayiPilotOperationLog(models.Model):
@@ -90,11 +132,11 @@ class LayiNativeServicePilot(models.AbstractModel):
     _description = 'Deployer-scoped root installation, nonadmin humans and confined workers'
 
     @api.model
-    def execute(self, command):
+    def _execute(self, command):
         body = _bounded_body(command)
-        expected_op_sig = operator_assertion(command)
-        if not hmac.compare_digest(request.httprequest.headers.get('X-Layi-Workspace-Operator-Signature', '').rsplit('.', 1)[-1], expected_op_sig.rsplit('.', 1)[-1]):
-            raise AccessDenied(_('Native service operator signature is missing or untrusted.'))
+        if command['operation'] != 'list_applications':
+            scope = _scope(body)
+            body = {**body, **scope}
         service = body.get('service_key')
         if service not in (None, 'sales', 'marketing'):
             raise AccessDenied(_('Only curated direct company Sales or Marketing services are supported.'))
@@ -132,16 +174,21 @@ class LayiNativeServicePilot(models.AbstractModel):
 
     @api.model
     def _read_pilot(self, body):
-        self._register_company(body)
+        company = self._register_company(body)
+        service = body.get('service_key')
+        modules = {CONTEXT_ROOT}
+        for key in ([service] if service else BASE_ROOTS):
+            modules.update(BASE_ROOTS[key], [SERVICE_ROOTS[key]])
         installed = self.env['ir.module.module'].search([
-            ('name', 'in', ['crm', 'mass_mailing', 'layi_crm_scope', 'layi_workspace_auth',
-                            'layi_workspace_brand', 'layi_marketing_workspace']),
-            ('state', '=', 'installed'),
+            ('name', 'in', sorted(modules)), ('state', '=', 'installed'),
         ])
-        mappings = self.env['layi.workspace.mapping'].sudo().search([
+        domain = [
             ('application_id', '=', body['application_id']), ('native_database_ref', '=', body['database_ref']),
-            ('customer_project_id', '=', False), ('active', '=', True),
-        ])
+            ('company_id', '=', company.id), ('customer_project_id', '=', False), ('active', '=', True),
+        ]
+        if service:
+            domain.append(('service_key', '=', service))
+        mappings = self.env['layi.workspace.mapping'].sudo().search(domain)
         workers = self.env['layi.workspace.pilot.worker'].sudo().search([
             ('application_id', '=', body['application_id']), ('binding_id', '=', body['binding_id']), ('active', '=', True),
         ])
@@ -178,6 +225,8 @@ class LayiNativeServicePilot(models.AbstractModel):
 
     @api.model
     def _person(self, mapping):
+        user, _company = mapping.with_user(mapping.native_user_id).sudo(False)._validate_grants(mapping.service_key, 'browse')
+        mapping._check_direct_service_user(user)
         return {'id': mapping.id, 'actorUserId': mapping.actor_user_id,
                 'nativeUserId': mapping.native_user_id.id, 'serviceKey': mapping.service_key,
                 'issuer': mapping.proof_issuer, 'subject': mapping.proof_subject,
@@ -188,13 +237,7 @@ class LayiNativeServicePilot(models.AbstractModel):
     @api.model
     def _install_roots(self, body):
         self._register_company(body)
-        expected = {
-            'sales': ['crm', 'layi_crm_scope', 'layi_workspace_auth', 'layi_workspace_brand'],
-            'marketing': ['crm', 'mass_mailing', 'layi_crm_scope', 'layi_workspace_auth',
-                          'layi_workspace_brand', 'layi_marketing_workspace'],
-        }
-        if list(body.get('roots', [])) not in list(expected.values()):
-            raise AccessDenied('Only fixed reviewed direct-service roots are accepted')
+        _reviewed_roots(body.get('service_key'), body.get('roots'))
         tables = self.env['ir.module.module'].sudo()
         pending = tables.search([('name', 'in', body['roots']), ('state', '=', 'uninstalled')])
         if pending:
@@ -234,17 +277,14 @@ class LayiNativeServicePilot(models.AbstractModel):
         previous = self.env['layi.workspace.mapping'].search(search, limit=2)
         if previous:
             if (len(previous) != 1 or previous.proof_issuer != body['issuer'] or previous.proof_subject != body['subject']
+                    or previous.company_id != company or previous.proof_claim_type != body['identity_claim_type']
                     or previous.provisioned_by_user_id != config['layi_workspace_auth.provisioning_actor_user_id']
                     or previous.registration_evidence != body['mapping_evidence_ref'] or list(previous.mapped_roles) != roles):
                 raise AccessDenied('Native identity cannot be silently rebound')
-            previous.with_user(previous.native_user_id).sudo(False)._validate_grants('marketing', 'browse')
             return self._person(previous)
-        if body['service_key'] != 'marketing':
-            raise AccessDenied('Only curated direct Marketing browser workspace is currently implemented')
-        groups = [
-            self.env.ref('base.group_user'),
-            self.env.ref('layi_marketing_workspace.group_layi_marketing_operator'),
-        ]
+        role = ('layi_workspace_auth.group_sales_overview' if body['service_key'] == 'sales'
+                else 'layi_marketing_workspace.group_layi_marketing_operator')
+        groups = [self.env.ref('base.group_user'), self.env.ref(role)]
         if 'browse' in roles:
             groups.append(self.env.ref('layi_workspace_auth.group_layi_workspace_browse'))
         if 'operate' in roles:
@@ -258,18 +298,16 @@ class LayiNativeServicePilot(models.AbstractModel):
         })
         if user.share or user.id == self.env.ref('base.user_admin').id or user.has_group('base.group_system') or user.has_group('layi_crm_scope.group_layi_crm_service'):
             raise AccessDenied('Privileged service/superuser employee cannot be created')
-        _roles = roles
         mapping = self.env['layi.workspace.mapping'].create({
             'native_user_id': user.id, 'actor_user_id': body['actor_user_id'],
             'native_database_ref': body['database_ref'], 'company_id': company.id,
             'application_id': body['application_id'], 'service_key': body['service_key'],
-            'customer_project_id': False, 'mapped_roles': _roles, 'active': True,
+            'customer_project_id': False, 'mapped_roles': roles, 'active': True,
             'proof_issuer': body['issuer'], 'proof_subject': body['subject'],
             'proof_claim_type': body['identity_claim_type'],
             'provisioned_by_user_id': config['layi_workspace_auth.provisioning_actor_user_id'],
             'registration_evidence': body['mapping_evidence_ref'],
         })
-        mapping.with_user(user).sudo(False)._validate_grants('marketing', 'browse')
         return self._person(mapping)
 
     @api.model
@@ -334,12 +372,16 @@ class LayiNativeServicePilot(models.AbstractModel):
 
     @api.model
     def _current_human(self, body):
-        if not relay._uuid(body['service_binding_id'] if 'service_binding_id' in body else body['binding_id']):
+        binding = body.get('service_binding_id', body.get('binding_id'))
+        if not relay._uuid(binding) or body.get('binding_id', binding) != binding:
             raise AccessDenied('Exact current service binding required')
         mapping = self.env['layi.workspace.mapping'].sudo().browse(body.get('mapping_id')).exists()
-        if not mapping or mapping.native_user_id.id != body['native_user_id'] or mapping.actor_user_id != body['actor_user_id']:
+        if (not mapping or mapping.native_user_id.id != body['native_user_id']
+                or mapping.actor_user_id != body['actor_user_id'] or mapping.service_key != body.get('service_key')
+                or mapping.application_id != body.get('application_id') or mapping.native_database_ref != body.get('database_ref')
+                or mapping.company_id.layi_company_uuid != body.get('company_id')
+                or binding != relay.service_binding_id(mapping.service_key)):
             raise AccessDenied('Exact current mapping does not match the native employee')
-        mapping.with_user(mapping.native_user_id).sudo(False)._validate_grants(mapping.service_key, 'browse')
         person = self._person(mapping)
         from .browser_pilot import LayiBrowserPerson
         member = LayiBrowserPerson._current_scope(mapping)[2]

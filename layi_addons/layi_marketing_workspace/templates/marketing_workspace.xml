@@ -14,14 +14,74 @@
                     <span t-out="workspace['company_name']"/>
                 </header>
                 <nav class="layi-nav" aria-label="Workspace">
+                    <a href="/layi/marketing?page=overview">Overview</a>
                     <a href="/layi/marketing?page=campaigns">Campaigns</a>
                     <a href="/layi/marketing?page=mailings">Mailings</a>
                     <a href="/layi/marketing?page=contacts">Contacts</a>
                     <a href="/layi/marketing?page=leads">Leads</a>
+                    <t name="marketing_ads_nav"/>
                 </nav>
-                <main class="layi-content"><t t-out="0"/></main>
+                <main class="layi-content">
+                    <t t-set="shell" t-value="workspace.get('workbench')"/>
+                    <t t-set="desk" t-value="workspace.get('desk')"/>
+                    <t t-call="layi_workbench_context.manager"/>
+                    <t t-out="0"/>
+                </main>
             </body>
         </html>
+    </template>
+    <template id="overview">
+        <t t-call="layi_marketing_workspace.workspace_layout">
+            <h1>Marketing Overview</h1>
+            <t t-set="shell" t-value="workspace.get('workbench') if not day and not overview.get('record') else None"/>
+            <t t-set="desk" t-value="workspace.get('desk')"/>
+            <t t-call="layi_workbench_context.panel"/>
+            <section class="layi-card" t-if="overview.get('record')">
+                <t t-set="mailing" t-value="overview['record']"/>
+                <h2 t-out="mailing['subject']"/>
+                <p>Status: <t t-out="mailing['state']"/></p>
+                <p t-if="mailing['sent']">Sent: <t t-out="mailing['sent']"/> UTC</p>
+                <p t-if="mailing['preview']" t-out="mailing['preview']"/>
+                <t t-call="layi_marketing_workspace.record_activity"/>
+            </section>
+            <t t-else="">
+                <p class="layi-muted">Source: Email mailings and non-test delivery traces. Refreshed <t t-out="overview['refreshed']"/> UTC.</p>
+                <section class="layi-card" data-widget="delivery" data-label="Email outcomes">
+                    <h2>Email outcomes by send date</h2>
+                    <p>Active email sends since <t t-out="overview['start']"/> UTC, including today. Delivered includes opens and replies. Counts reflect current trace status, not unique people.</p>
+                    <p t-if="overview['undated']">Excluded: <t t-out="overview['undated']"/> completed mailings without a send date.</p>
+                    <dl t-if="not day and overview['days']">
+                        <t t-foreach="overview['periods']" t-as="period">
+                            <dt t-out="'Previous 14 days' if period_index else 'Last 14 days including today'"/>
+                            <dd t-if="period"><t t-out="period[0]"/> delivered · <t t-out="period[1]"/> bounced</dd>
+                            <dd t-else="">No sends or insufficient evidence</dd>
+                        </t>
+                    </dl>
+                    <p t-if="not overview['days']">No completed email sends with a recorded send date in this period.</p>
+                    <table t-else="">
+                        <thead><tr><th>Send date (UTC)</th><th>Delivered</th><th>Bounced</th></tr></thead>
+                        <tbody><tr t-foreach="overview['days']" t-as="row">
+                            <th scope="row"><a t-attf-href="/layi/marketing?page=overview&amp;day={{row[0]}}" t-out="row[0]"/></th>
+                            <td t-if="row[1] is None" colspan="2">Insufficient delivery evidence</td>
+                            <t t-else="">
+                                <td><t t-out="row[1]"/> <meter t-if="row[1] + row[2]" min="0" t-att-max="row[1] + row[2]" t-att-value="row[1]" aria-label="Delivered share of delivered and bounced messages"/></td>
+                                <td t-out="row[2]"/>
+                            </t>
+                        </tr></tbody>
+                    </table>
+                </section>
+                <section class="layi-card" data-widget="drafts" data-label="Pending drafts">
+                    <h2 t-if="day">Mailings sent on <t t-out="day"/> (<t t-out="overview['send_count']"/>)</h2>
+                    <h2 t-else="">Pending drafts (<t t-out="overview['draft_count']"/>)</h2>
+                    <p t-if="not overview['queue']">No matching mailings.</p>
+                    <p t-if="(overview['send_count'] if day else overview['draft_count']) &gt; 50">Showing the latest 50.</p>
+                    <ul class="layi-list"><li t-foreach="overview['queue']" t-as="item">
+                        <a t-attf-href="/layi/marketing?page=overview&amp;record={{item[0]}}" t-out="item[1]"/>
+                    </li></ul>
+                </section>
+                <p t-if="not workspace.get('desk')">Worker status unavailable: no current execution evidence connected.</p>
+            </t>
+        </t>
     </template>
     <template id="workspace">
         <t t-call="layi_marketing_workspace.workspace_layout">
@@ -60,7 +120,10 @@
             <div class="layi-card">
                 <table>
                     <thead><tr><t t-foreach="columns" t-as="column"><th t-out="column"/></t></tr></thead>
-                    <tbody><tr t-foreach="rows" t-as="row"><td t-foreach="columns" t-as="column" t-out="row.get(column)"/></tr></tbody>
+                    <tbody><tr t-foreach="rows" t-as="row"><td t-foreach="columns" t-as="column">
+                        <a t-if="column == 'Subject'" t-attf-href="/layi/marketing/mailings/{{row['id']}}" t-out="row[column]"/>
+                        <t t-else="" t-out="row.get(column)"/>
+                    </td></tr></tbody>
                 </table>
             </div>
             <div class="layi-pagination">
@@ -74,10 +137,11 @@
         <t t-call="layi_marketing_workspace.workspace_layout">
             <a href="/layi/marketing">← Campaigns</a>
             <h1 t-out="campaign['name']"/>
+            <t t-call="layi_marketing_workspace.record_activity"/>
             <t t-if="not mailings['items']"><p>No mailings have been created for this campaign.</p></t>
             <t t-foreach="mailings['items']" t-as="mailing">
                 <article class="layi-card">
-                    <h2 t-out="mailing['subject']"/>
+                    <h2><a t-attf-href="/layi/marketing/mailings/{{mailing['id']}}" t-out="mailing['subject']"/></h2>
                     <dl>
                         <dt>Status</dt><dd t-out="mailing['source_state']"/>
                         <dt>Delivery type</dt><dd t-out="mailing['schedule']['type']"/>
@@ -90,5 +154,48 @@
                 </article>
             </t>
         </t>
+    </template>
+    <template id="mailing">
+        <t t-call="layi_marketing_workspace.workspace_layout">
+            <a href="/layi/marketing?page=mailings">← Mailings</a>
+            <h1 t-out="mailing['subject']"/>
+            <a t-if="mailing['campaign']" t-attf-href="/layi/marketing/campaigns/{{mailing['campaign']['id']}}" t-out="mailing['campaign']['name']"/>
+            <p>Status: <t t-out="mailing['source_state']"/></p>
+            <p t-if="mailing['preview']" t-out="mailing['preview']"/>
+            <t t-call="layi_marketing_workspace.record_activity"/>
+        </t>
+    </template>
+    <template id="record_activity">
+        <section id="activity" class="layi-card" aria-labelledby="activity-title">
+            <h2 id="activity-title">Worker activity and notes</h2>
+            <p t-if="not activity">Record activity is unavailable for this session.</p>
+            <t t-else="">
+                <p t-if="not activity['history']">No visible messages on this record.</p>
+                <t t-else="">
+                    <p class="layi-muted">Latest 50 messages, newest first. Worker labels require a recorded delivery.</p>
+                    <ol>
+                        <li t-foreach="activity['history']" t-as="entry">
+                            <strong t-if="entry['worker']">Worker delivery · </strong>
+                            <span t-out="entry['author'] or 'Unknown author'"/> · <t t-out="entry['date']"/> UTC
+                            <p class="layi-note" t-out="entry['body']"/>
+                        </li>
+                    </ol>
+                </t>
+                <form t-if="activity['can_post']" method="post" t-att-action="activity['url']">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <input type="hidden" name="revision" t-att-value="activity['revision']"/>
+                    <label for="intent">Request on this record</label>
+                    <select name="intent" id="intent">
+                        <option value="ask">Ask a question</option>
+                        <option value="revise">Request a revision</option>
+                    </select>
+                    <label for="request-body">Message</label>
+                    <textarea id="request-body" name="body" maxlength="2000" required="required" aria-describedby="request-hint"/>
+                    <p id="request-hint" class="layi-muted">Posts an internal note only. No worker is assigned, and no mailing or spend is authorized.</p>
+                    <button type="submit">Post request</button>
+                </form>
+                <p t-else="" class="layi-muted">Requests are unavailable. This history is read-only.</p>
+            </t>
+        </section>
     </template>
 </odoo>

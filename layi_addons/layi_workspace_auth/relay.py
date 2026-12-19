@@ -109,6 +109,18 @@ def _uuid(value, nullable=False):
     return (nullable and value in (False, None)) or isinstance(value, str) and UUID4_RE.fullmatch(value) is not None
 
 
+def service_binding_id(service_key):
+    """Resolve only server-configured service refs, never a browser selector."""
+    if service_key not in ('sales', 'marketing'):
+        raise AccessDenied('Unknown direct service')
+    other = 'marketing' if service_key == 'sales' else 'sales'
+    explicit = config.get(f'layi_workspace_auth.{service_key}_service_binding_id')
+    binding = explicit if explicit is not None else config.get('layi_workspace_auth.service_binding_id')
+    if not _uuid(binding) or binding == config.get(f'layi_workspace_auth.{other}_service_binding_id'):
+        raise AccessDenied('Missing or ambiguous direct service binding')
+    return binding
+
+
 def _roles(value):
     return isinstance(value, list) and value and len(value) <= len(ROLES) and all(
         isinstance(role, str) and role in ROLES for role in value

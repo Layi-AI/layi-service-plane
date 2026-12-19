@@ -16,9 +16,23 @@ OPERATIONS = {
 
 class LayiMarketingWorkspaceController(http.Controller):
     @http.route('/layi/marketing', type='http', auth='user', methods=['GET'], csrf=True, readonly=True)
-    def workspace(self, page='campaigns'):
+    def workspace(self, page='campaigns', day=None, record=None):
         scope = self._scope()
         identity = self._identity(scope)
+        if page == 'overview':
+            if not request.session.context.get('layi_native_mapping_id'):
+                raise Forbidden(_('Launch Marketing from the current workspace.'))
+            if (set(request.httprequest.args) - {'page', 'day', 'record'} or day is not None and record is not None
+                    or record is not None and (len(record) > 10 or not record.isascii() or not record.isdecimal())):
+                raise NotFound()
+            body = {'record': int(record)} if record is not None else {'day': day} if day is not None else {}
+            overview = self._invoke('marketing.overview.read', body)['records']
+            if record is not None and not overview['record']:
+                raise NotFound()
+            return request.render('layi_marketing_workspace.overview', {
+                'workspace': identity, 'overview': overview, 'day': day,
+                'activity': self._activity_view(scope, 'mailings', int(record)) if record else None,
+            }, headers={'Cache-Control': 'no-store, private'})
         if page == 'campaigns':
             return request.render(
                 'layi_marketing_workspace.workspace',
@@ -36,7 +50,7 @@ class LayiMarketingWorkspaceController(http.Controller):
         items = self._invoke(operation, {'limit': 50, 'offset': 0})['records']['items']
         def values(item):
             return {
-                'Subject': item.get('subject'), 'Campaign': (item.get('campaign') or {}).get('name',''),
+                'id': item['id'], 'Subject': item.get('subject'), 'Campaign': (item.get('campaign') or {}).get('name',''),
                 'Status': item.get('source_state'), 'Scheduled for': (item.get('schedule') or {}).get('date') or 'Not scheduled',
                 'Responded': (item.get('outcome') or {}).get('delivered'),
                 'Name': item.get('name'), 'Email': item.get('email'), 'Contact': item.get('contact_name'),
@@ -60,7 +74,59 @@ class LayiMarketingWorkspaceController(http.Controller):
         mailings = self._invoke('marketing.mailings.read', {'campaign_id': campaign_id, 'limit': 50, 'offset': 0})['records']
         return request.render('layi_marketing_workspace.campaign', {
             'workspace': self._identity(scope), 'campaign': result[0], 'mailings': mailings,
+            'activity': self._activity_view(scope, 'campaigns', campaign_id),
         }, headers={'Cache-Control': 'no-store'})
+
+    @http.route('/layi/marketing/mailings/<int:mailing_id>', type='http', auth='user', methods=['GET'], readonly=True)
+    def mailing(self, mailing_id):
+        if not request.session.context.get('layi_native_mapping_id'):
+            raise Forbidden(_('Launch Marketing from the current workspace.'))
+        scope = self._scope()
+        try:
+            mailing = request.env['mailing.mailing'].with_context(layi_marketing_company_id=scope.company_id.id).search([
+                ('id', '=', mailing_id), ('mailing_type', '=', 'mail'), ('is_template', '=', False),
+            ], limit=1)
+            if not mailing or (mailing.campaign_id and mailing.campaign_id.layi_company_id != scope.company_id):
+                raise NotFound()
+            detail = {'subject': mailing.subject, 'source_state': mailing.state, 'preview': mailing.preview,
+                      'campaign': {'id': mailing.campaign_id.id, 'name': mailing.campaign_id.title} if mailing.campaign_id else None}
+        except (AccessDenied, AccessError) as error:
+            raise NotFound() from error
+        return request.render('layi_marketing_workspace.mailing', {
+            'workspace': self._identity(scope), 'mailing': detail,
+            'activity': self._activity_view(scope, 'mailings', mailing_id),
+        }, headers={'Cache-Control': 'no-store, private'})
+
+    def _activity_view(self, scope, kind, record_id):
+        # Legacy summary access never confers permission to read native chatter.
+        if not request.session.context.get('layi_native_mapping_id'):
+            return None
+        try:
+            return request.env['layi.marketing.operations']._activity(scope, kind, record_id)
+        except (AccessDenied, AccessError):
+            return None
+
+    @http.route('/layi/marketing/<any(campaigns,mailings):kind>/<int:record_id>/activity',
+                type='http', auth='user', methods=['POST'], csrf=True, readonly=False)
+    def post_activity(self, kind, record_id, **fields):
+        if not request.session.context.get('layi_native_mapping_id'):
+            raise Forbidden(_('Launch Marketing from the current workspace.'))
+        form = request.httprequest.form
+        if (request.httprequest.args or request.httprequest.mimetype != 'application/x-www-form-urlencoded'
+                or set(form) != {'csrf_token', 'intent', 'body', 'revision'}
+                or any(len(form.getlist(key)) != 1 for key in form)):
+            raise BadRequest(_('Submit a single record request.'))
+        try:
+            scope = self._scope('operate')
+            # Only the native postcommit observer may publish to registered transport.
+            request.env['layi.marketing.operations'].with_context(layi_native_real_commit=True)._activity(
+                scope, kind, record_id, fields,
+            )
+        except (AccessDenied, AccessError) as error:
+            raise Forbidden(_('Record interaction is unavailable.')) from error
+        except UserError as error:
+            raise UnprocessableEntity(str(error)) from error
+        return request.redirect(f'/layi/marketing/{kind}/{record_id}#activity', code=303)
 
     @http.route('/layi/marketing/mailings/draft', type='http', auth='user', methods=['POST'], csrf=True, readonly=False)
     def create_draft(self, **fields):
@@ -111,12 +177,16 @@ class LayiMarketingWorkspaceController(http.Controller):
         # Existing exact current nonadmin hierarchy and brand company must still pass.
         # The native mapped-user proof is checked before any curated service operation.
         if request.session.context.get('layi_native_mapping_id'):
-            request.env['layi.workspace.browser.session'].verify_current_person()
+            current = request.env['layi.workspace.browser.session'].verify_current_person()
+            if current != mapping or current.service_key != 'marketing':
+                raise AccessDenied(_('The current service is not Marketing.'))
         return mapping
 
     def _identity(self, mapping):
         brand = request.env['layi.workspace.brand'].public()
         return {
+            'workbench': mapping._workbench_shell(),
+            'desk': mapping._workbench_context() if request.httprequest.args.get('page') == 'overview' else None,
             'display_name': brand['display_name'],
             'page_title': f"{brand['display_name']} — Marketing",
             'company_name': mapping.company_id.name,
@@ -124,7 +194,9 @@ class LayiMarketingWorkspaceController(http.Controller):
         }
 
     def _invoke(self, operation, body):
-        if operation not in OPERATIONS:
+        if operation not in OPERATIONS and not (
+            operation == 'marketing.overview.read' and request.session.context.get('layi_native_mapping_id')
+        ):
             raise Forbidden(_('Unavailable finite Marketing operation.'))
         try:
             return request.env['layi.marketing.operations'].with_context(

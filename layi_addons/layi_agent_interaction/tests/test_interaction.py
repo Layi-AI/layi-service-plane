@@ -15,6 +15,76 @@ from .common import AGENT, APPLICATION, COMPANY, OTHER_AGENT, PROJECT, RUN, TASK
 
 @tagged('post_install', '-at_install')
 class TestInteractionAuthorization(InteractionFixture):
+    def test_direct_sales_panel_requires_scoped_record_and_interaction_group(self):
+        reader = self.env['res.users'].create({
+            'name': 'Panel reader', 'login': 'panel-reader@example.invalid',
+            'company_id': self.company.id, 'company_ids': [Command.set(self.company.ids)],
+            'group_ids': [Command.set([self.env.ref('base.group_user').id,
+                                       self.env.ref('layi_workspace_auth.group_sales_overview').id])],
+        })
+        mapping = self.env['layi.workspace.mapping'].create({
+            'native_user_id': reader.id, 'actor_user_id': 'fixture-panel',
+            'native_database_ref': 'e828cf6f-ea00-4da4-915d-e0510509c726',
+            'company_id': self.company.id, 'application_id': APPLICATION,
+            'service_key': 'sales', 'mapped_roles': ['browse'],
+        }).with_user(reader).with_context(allowed_company_ids=self.company.ids)
+        registry = self.env['layi.scope.registry'].create({
+            'registry_ref': RUN, 'operation': 'crm.contacts.read', 'db_uuid': mapping.native_database_ref,
+            'application_id': APPLICATION, 'service_id': TASK, 'service_key': 'sales',
+            'company_uuid': COMPANY, 'binding_type': 'direct_company', 'actor_id': 'fixture-panel',
+        })
+        lead = self.env['crm.lead'].create({
+            'name': 'Scoped opportunity', 'type': 'opportunity', 'company_id': self.company.id,
+            'layi_registry_ref': RUN, 'layi_company_uuid': COMPANY, 'layi_binding_type': 'direct_company',
+        })
+        panel = mapping.env['layi.agent.interaction']._sales_panel
+        with self.fixture_context(), config_options({
+            'layi.agent.interaction.project_uuid': None,
+            'layi_workspace_auth.native_database_ref': mapping.native_database_ref,
+            'layi_workspace_auth.scope_registry_ref': RUN, 'layi_workspace_auth.service_binding_id': TASK,
+        }):
+            with self.assertRaises(AccessDenied):
+                panel(mapping, lead.id, {'intent': 'catalog'})
+            reader.group_ids = [Command.link(self.env.ref('layi_agent_interaction.group_layi_agent_interaction').id)]
+            with self.assertRaises(AccessError):
+                lead.with_user(reader).check_access('read')
+            with self.assertRaises(AccessDenied):
+                panel(mapping, self.lead.id, {'intent': 'catalog'})
+            with self.assertRaises(AccessDenied):
+                panel(mapping, lead.id, {'intent': 'catalog', 'model': 'res.partner'})
+            self.assertFalse(broker.calls)
+            catalog = panel(mapping, lead.id, {'intent': 'catalog'})
+            self.assertEqual(catalog['workers'][0]['agent_uid'], AGENT)
+            sender = broker.calls[-1][1]['worker']
+            self.assertEqual(sender['sender_mapping_id'], reader.id)
+            self.assertEqual(sender['native_database_uuid'], mapping.native_database_ref)
+            self.assertIsNone(sender['project_uuid'])
+            ask = {'intent': 'open', 'agent_uid': AGENT, 'prompt': 'Research this opportunity'}
+            with self.assertRaises(AccessDenied):
+                panel(mapping, lead.id, dict(ask, agent_uid=TASK))
+            opened = panel(mapping, lead.id, ask)
+            self.assertEqual(broker.calls[-1][1]['prompt'], ask['prompt'])
+            self.assertEqual(opened['recording'], {'model': 'crm.lead', 'id': lead.id})
+            ref = {'conversation_id': opened['conversation_id'], 'agent_uid': AGENT}
+            self.assertEqual(panel(mapping, lead.id, {'intent': 'catalog'})['existing'], ref)
+            with self.assertRaises(AccessDenied):
+                panel(mapping, lead.id, dict(ref, intent='history', agent_uid=OTHER_AGENT))
+            panel(mapping, lead.id, dict(ref, intent='history'))
+            current = panel(mapping, lead.id, dict(ref, intent='current'))
+            self.assertTrue(current['pending_input'])
+            answer = dict(ref, intent='send', prompt='This quarter', input_id=broker.pending_id, generation='1')
+            with self.assertRaises(AccessDenied):
+                panel(mapping, lead.id, dict(answer, generation='2'))
+            broker.send_sequence = current['next_seq']
+            sent = panel(mapping, lead.id, answer)
+            self.assertFalse(sent['pending_input'])
+            self.assertEqual(broker.calls[-1][0], 'send')
+            registry.revoked = True
+            count = len(broker.calls)
+            with self.assertRaises(AccessDenied):
+                panel(mapping, lead.id, dict(ref, intent='current'))
+            self.assertEqual(len(broker.calls), count)
+
     def test_default_disabled_is_honest_and_not_a_conversation(self):
         if 'layi.workspace.mapping' not in self.env.registry:
             self.skipTest('Optional workspace mapping is absent on the isolated standalone suite.')

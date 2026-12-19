@@ -53,7 +53,9 @@ class LayiInteractionBroker(models.AbstractModel):
             raise AccessDenied(_('Unsupported broker interaction operation.'))
         adapter = config_value(self.env, 'adapter') or 'disabled'
         if adapter == 'native_http':
-            reply = _invoke_native_http(operation, self._target(), envelope)
+            # The native transport validates the signed wire format once. Normalized
+            # catalog rows and parent tasks are not wire-format objects.
+            return _invoke_native_http(operation, self._target(), envelope)
         elif adapter == 'fixture' and config.get('layi.agent.interaction.fixture_broker') is True:
             reply = _invoke_fixture_path()(operation, dict(envelope))
         else:
@@ -131,7 +133,7 @@ def _invoke_native_http(operation, target, envelope):
         raise
     except (urllib.error.URLError, urllib.error.HTTPError, OSError, ValueError, TimeoutError) as error:
         raise AccessDenied(_('Private interaction broker unavailable.')) from error
-    return decode_reply(raw, MAX_BODY, operation)
+    return decode_reply(raw, MAX_BODY, operation, request_id=envelope.get('request_id'))
 
 
 def _invoke_fixture_path():

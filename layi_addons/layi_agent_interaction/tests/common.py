@@ -23,12 +23,12 @@ class FixtureBroker:
     send_sequence = 1
 
     def reset(self):
-        type(self).calls = []
-        type(self).mode = 'open'
-        type(self).last_pending = None
-        type(self).pending_id = '7ba22e5e-7e4a-4f71-85ef-771bbad91b03'
-        type(self).send_sequence = 0
-        type(self).task_context = None
+        self.calls = []
+        self.mode = 'open'
+        self.last_pending = None
+        self.pending_id = '7ba22e5e-7e4a-4f71-85ef-771bbad91b03'
+        self.send_sequence = 0
+        self.task_context = None
 
     def invoke(self, operation, envelope):
         """Direct function callback, enabled by fixture CLI config only."""

@@ -43,7 +43,7 @@ class MailingContact(models.Model):
 
 class UtmCampaign(models.Model):
     _name = 'utm.campaign'
-    _inherit = ['utm.campaign', 'layi.marketing.native.scope']
+    _inherit = ['utm.campaign', 'layi.marketing.native.scope', 'mail.thread']
 
 
 class CrmLead(models.Model):

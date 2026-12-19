@@ -18,4 +18,25 @@ A password login or Paperclip member record cannot create a native employee.
 Local explicit test-only provisioning is disabled unless deliberately configured
 on an isolated, disposable Odoo database with its own signed operator credentials.
 
-See the operator documentation for configuration and manual verification.
+Direct service launch
+---------------------
+
+The operator must register the deployment, provision each employee mapping and
+verify service readiness before enabling sign-in. The service overlay supplies
+``LAYI_ODOO_INTERACTIVE_HANDOFF`` (off by default), the HTTPS control origin
+``PAPERCLIP_AUTH_PUBLIC_BASE_URL``, trusted ``LAYI_ODOO_ENTRA_ISSUERS`` and
+``LAYI_ODOO_PILOT_`` settings for ``DATABASE_REF``, ``PROVISIONER_USER_ID``,
+``SECRET`` and ``OPERATION_SECRET``. Use separate signing keys from the
+operator's secret store. Both keys must be at least 32 bytes. Do not use the
+Layi login secret. The control plane also needs its registered company,
+application, deployment and provisioning references and the native operator
+and public origins. The public origin must be the application host for that
+environment. Set ``LAYI_ODOO_SALES_BINDING_ID`` and/or
+``LAYI_ODOO_MARKETING_BINDING_ID`` to distinct registered service bindings.
+``LAYI_ODOO_SCOPE_REGISTRY_REF`` is the optional Sales data partition.
+
+This switch does not enable employee provisioning or authorize a new service.
+A fresh launch uses a new one-time proof, even when the browser already has
+a mapped session. A service switch is limited to the same human, application,
+company and database. The new service replaces the active app-host session;
+reopen the previous service from Layi rather than relying on an older tab.

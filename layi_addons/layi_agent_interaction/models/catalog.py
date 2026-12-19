@@ -30,7 +30,8 @@ class LayiWorkerCatalog(models.AbstractModel):
                 'project_uuid': binding['project'] or None,
                 'company_uuid': binding['company'].layi_company_uuid,
                 'actor_user_id': binding['mapping'].actor_user_id,
-                'sender_mapping_id': binding['mapping'].id,
+                'native_database_uuid': binding['mapping'].native_database_ref,
+                'sender_mapping_id': binding['mapping'].native_user_id.id,
             },
         }
         result = self.env['layi.interaction.broker']._dispatch('catalog', envelope)

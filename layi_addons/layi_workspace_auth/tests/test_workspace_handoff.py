@@ -14,6 +14,54 @@ from .common import ACTOR, APPLICATION, CHALLENGE, COMPANY, DATABASE_REF, OTHER_
 
 
 class TestWorkspaceProof(WorkspaceFixture):
+    def test_sales_pipeline_excludes_project_and_revoked_registry(self):
+        reader = self.env['res.users'].create({
+            'name': 'Sales reader', 'login': 'sales-reader@example.invalid',
+            'company_id': self.company.id, 'company_ids': [Command.set(self.company.ids)],
+            'group_ids': [Command.set([self.env.ref('base.group_user').id,
+                                       self.env.ref('layi_workspace_auth.group_sales_overview').id])],
+        })
+        ref, service = str(uuid.uuid4()), str(uuid.uuid4())
+        direct = self.mapping.copy({'customer_project_id': False, 'native_user_id': reader.id})
+        registry = self.env['layi.scope.registry'].create({
+            'operation': 'crm.contacts.read', 'registry_ref': ref, 'db_uuid': DATABASE_REF,
+            'application_id': APPLICATION, 'service_id': service, 'service_key': 'sales',
+            'company_uuid': COMPANY, 'binding_type': 'direct_company', 'actor_id': ACTOR,
+        })
+        values = {'name': 'Direct', 'type': 'opportunity', 'company_id': self.company.id,
+                  'layi_registry_ref': ref, 'layi_company_uuid': COMPANY,
+                  'layi_binding_type': 'direct_company', 'expected_revenue': 125,
+                  'date_deadline': '2020-01-01'}
+        lead = self.env['crm.lead'].create(values)
+        other = self.env['crm.lead'].create(dict(values, name='Project', layi_binding_type='reseller_project',
+                                                 layi_customer_project_id=PROJECT))
+        with patch.dict(config.options.maps[0], {'layi_workspace_auth.scope_registry_ref': ref,
+                                                'layi_workspace_auth.service_binding_id': service}):
+            mapped = direct.with_user(reader).with_context(allowed_company_ids=self.company.ids)
+            with self.assertRaises(AccessDenied):
+                self.mapping.with_user(self.user)._sales_overview()
+            result = mapped._sales_overview()
+            self.assertEqual(result['amount'], 125)
+            self.assertEqual(result['overdue'], 1)
+            html = self.env['ir.ui.view']._render_template('layi_workspace_auth.sales_overview', {
+                'overview': result, 'stage': None, 'company': self.company.name,
+            })
+            self.assertIn('<meter', str(html))
+            self.assertIn(f'/layi/sales?record={lead.id}', str(html))
+            self.assertNotIn(f'/layi/sales?record={other.id}', str(html))
+            self.assertNotIn('Ask worker', str(html))
+            detail = mapped._sales_overview(record=lead.id)
+            self.assertEqual(detail['record']['name'], 'Direct')
+            detail_html = str(self.env['ir.ui.view']._render_template('layi_workspace_auth.sales_overview', {
+                'overview': detail, 'stage': None, 'company': self.company.name,
+            }))
+            self.assertIn('Ask worker', detail_html)
+            self.assertIn('Worker interaction unavailable', detail_html)
+            self.assertNotIn('/worker"', detail_html)
+            self.assertFalse(mapped._sales_overview(record=other.id)['record'])
+            registry.revoked = True
+            self.assertFalse(mapped._sales_overview()['available'])
+
     def test_exact_context_binds_scope_and_nonadmin_uid(self):
         proof = self.submit()
         self.assertEqual(proof['context']['challengeId'], CHALLENGE)

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="ads_navigation" inherit_id="layi_marketing_workspace.workspace_layout">
+        <xpath expr="//nav" position="inside">
+            <a t-if="workspace.get('ads_url')" t-att-href="workspace['ads_url']" rel="noreferrer noopener">Ads</a>
+        </xpath>
+        <xpath expr="//nav" position="after">
+            <aside class="layi-content" aria-label="Advertising">
+                <t t-if="workspace.get('ads_url')">
+                    <a t-att-href="workspace['ads_url'] + '#campaign-planning'" rel="noreferrer noopener">Plan a new ad</a>
+                    <p>Sign in to Marketing and choose New campaign plan if you have edit access. Live ad setup is unavailable. Plans do not publish ads or start spending.</p>
+                </t>
+                <p t-else="">Ads unavailable. Launch Marketing from your workspace and ask an administrator to verify the customer link.</p>
+            </aside>
+        </xpath>
+    </template>
+</odoo>

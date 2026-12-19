@@ -4,6 +4,8 @@ import ipaddress
 import json
 import socket
 import ssl
+import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -64,21 +66,38 @@ MEMBER_RESPONSE_FIELDS = {
 }
 
 def _current_member_https(selection):
+    return _workspace_read(selection, 'layi.workspace.current-member.v1', 'member')
+
+
+def workbench_context(selection):
+    return _workspace_read(selection, 'layi.workspace.context.v1', 'context')
+
+
+def workbench_manager(selection, command):
+    return _workspace_read(selection, 'layi.workspace.manager.v1', 'result', command)
+
+
+def _workspace_read(selection, contract, field, command=None):
     if not isinstance(selection, dict) or set(selection) != EXPECTED_MEMBER_FIELDS:
         raise AccessDenied('Current member selection must be exact and complete')
     for key in ('companyId', 'applicationId', 'bindingId', 'nativeDatabaseRef'):
-        relay._uuid(selection[key])
-    if ((not relay._string(selection['actorUserId']) or selection['serviceKey'] != 'marketing'
-            or selection['bindingId'] != config.get('layi_workspace_auth.service_binding_id', '')
+        if not relay._uuid(selection[key]):
+            raise AccessDenied('Invalid current-member scope identifier')
+    if ((not relay._string(selection['actorUserId']) or selection['serviceKey'] not in ('sales', 'marketing')
+            or selection['bindingId'] != relay.service_binding_id(selection['serviceKey'])
             or selection['nativeDatabaseRef'] != config.get('layi_workspace_auth.native_database_ref', ''))):
         raise AccessDenied('Current exact direct service not registered')
-    data = dict(selection, contract='layi.workspace.current-member.v1')
+    data = dict(selection, contract=contract)
+    if command is not None:
+        data.update(input=command, nonce=str(uuid.uuid4()), issuedAt=int(time.time()))
     endpoint = validate_endpoint(config.get(CURRENT_CALLBACK_PARAMETER, ''))
     raw = relay._canonical(data)
+    if len(raw) > MAX_BODY:
+        raise AccessDenied('Workspace request too large')
     signature = relay.sign_blob(raw, relay.decode_key())
     req = urllib.request.Request(endpoint, data=raw, method='POST', headers={
         'Content-Type': 'application/json', 'Accept': 'application/json',
-        'X-Layi-Workspace-Operator-Signature': f'{raw.decode()}.{signature}',
+        'X-Layi-Workspace-Operator-Signature': signature if command is not None else f'{raw.decode()}.{signature}',
         'Connection': 'close',
     })
     context = ssl.create_default_context()
@@ -93,14 +112,17 @@ def _current_member_https(selection):
                 raise AccessDenied('Oversized current-member proof')
             supplied = response.headers.get('X-Layi-Workspace-Operator-Signature', '')
             expected = relay.sign_blob(body, relay.decode_key())
-            if not hmac_compare(supplied, expected):
+            # Unlike consume responses, current-member.v1 carries only the MAC.
+            if not supplied.isascii() or not hmac_compare(supplied, expected):
                 raise AccessDenied('Untrusted current-member proof')
             result = relay._load(body.decode(), MAX_BODY)
-            if (set(result) != {'contract', 'selection', 'member'} or result['contract'] != data['contract']
-                    or result['selection'] != selection or not isinstance(result['member'], dict)
-                    or set(result['member']) != MEMBER_RESPONSE_FIELDS):
-                raise AccessDenied('Current-member result audience or scope mismatch')
-            return result['member']
+            if command is not None and result.pop('nonce', None) != data['nonce']:
+                raise AccessDenied('Manager response does not match request')
+            if (set(result) != {'contract', 'selection', field} or result['contract'] != contract
+                    or result['selection'] != selection or not isinstance(result[field], dict)
+                    or (field == 'member' and set(result[field]) != MEMBER_RESPONSE_FIELDS)):
+                raise AccessDenied('Workspace result audience or scope mismatch')
+            return result[field]
     except AccessDenied:
         raise
     except (urllib.error.URLError, urllib.error.HTTPError, ValueError, OSError, TimeoutError) as error:

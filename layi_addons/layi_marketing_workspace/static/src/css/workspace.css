@@ -17,6 +17,9 @@ body.layi-marketing { margin: 0; color: var(--layi-ink); background: var(--layi-
 .layi-card textarea { min-height: 7rem; }
 .layi-card button { justify-self: start; padding: .65rem 1rem; color: white; background: var(--layi-accent); border: 0; border-radius: .4rem; font: inherit; }
 .layi-muted { color: var(--layi-muted); }
+#activity { overflow-wrap: anywhere; }
+#activity form > * { min-width: 0; }
+.layi-note { white-space: pre-wrap; margin-block: .25rem 1rem; }
 .layi-list { padding: 0; list-style: none; }
 .layi-list li { display: flex; gap: 1rem; padding: .75rem; border-bottom: 1px solid #dfe4ed; }
 .layi-card dt { font-weight: 600; }

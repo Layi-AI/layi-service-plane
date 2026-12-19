@@ -3,3 +3,4 @@ from . import conversation
 from . import broker
 from . import facade
 from . import catalog
+from . import sales_panel

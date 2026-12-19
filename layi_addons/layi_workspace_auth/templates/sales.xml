@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="sales_overview" name="Sales Overview">
+        <html lang="en">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <title>Sales Overview</title>
+                <t t-call-assets="web.assets_frontend" t-js="false"/>
+            </head>
+            <body>
+                <main class="container py-4">
+                    <nav><a href="/layi/sales">Sales Overview</a> · <t t-out="company"/></nav>
+                    <h1 class="mt-4">Open pipeline</h1>
+                    <p>Source: CRM · Refreshed <t t-out="overview['refreshed']"/> UTC</p>
+                    <p t-if="not overview['available']">Pipeline unavailable. No verified direct Sales source is connected.</p>
+                    <section class="card card-body" t-elif="overview.get('record')">
+                        <t t-set="lead" t-value="overview['record']"/>
+                        <h2 t-out="lead['name']"/>
+                        <p>Stage: <t t-out="lead['stage']"/></p>
+                        <p>Expected revenue: <t t-out="overview['currency']"/> <t t-out="lead['amount']"/></p>
+                        <p>Expected close: <t t-out="lead['deadline']"/></p>
+                        <section class="border-top pt-3 mt-2" aria-labelledby="sales-worker-title">
+                            <h3 id="sales-worker-title">Ask worker</h3>
+                            <p t-if="not overview.get('worker_panel')">Worker interaction unavailable for this opportunity.</p>
+                            <form t-else="" id="sales-worker" method="post" t-attf-action="/layi/sales/{{lead['id']}}/worker">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <p role="status">Worker interaction unavailable until the panel loads.</p>
+                                <div id="sales-history" class="text-break" style="white-space: pre-wrap"/>
+                                <fieldset hidden="hidden">
+                                    <label for="sales-agent">Assigned Sales worker</label>
+                                    <select id="sales-agent" class="form-select mb-3" required="required"/>
+                                    <label for="sales-prompt">Research question about this opportunity</label>
+                                    <textarea id="sales-prompt" class="form-control mb-2" rows="3" required="required" maxlength="4096"/>
+                                    <button type="submit" class="btn btn-primary">Ask worker</button>
+                                </fieldset>
+                                <button type="button" class="btn btn-outline-secondary mt-2" hidden="hidden">Refresh history and status</button>
+                                <script defer="defer" src="/layi_agent_interaction/static/src/sales_panel.js"/>
+                            </form>
+                        </section>
+                    </section>
+                    <p t-elif="not overview['stages']">No open opportunities in this company’s Sales scope.</p>
+                    <t t-else="">
+                        <section class="card card-body mb-4" data-widget="pipeline" data-label="Open pipeline">
+                            <h2><t t-out="overview['currency']"/> <t t-out="overview['amount']"/></h2>
+                            <p>Unweighted expected revenue of active opportunities still open now. Not booked revenue.</p>
+                            <p>Still-open opportunities created in the last 7 days: <strong t-out="overview['recent']"/> · Previous 7 days: <strong t-out="overview['previous']"/></p>
+                            <table class="table">
+                                <thead><tr><th>Stage</th><th>Opportunities</th><th t-out="overview['currency']"/></tr></thead>
+                                <tbody><tr t-foreach="overview['stages']" t-as="row">
+                                    <th scope="row"><a t-attf-href="/layi/sales?stage={{row[0]}}" t-out="row[1]"/></th>
+                                    <td><t t-out="row[3]"/> <meter min="0" t-att-max="sum(item[3] for item in overview['stages'])" t-att-value="row[3]" t-att-aria-label="row[1] + ' share of opportunities'"/></td>
+                                    <td t-out="row[2]"/>
+                                </tr></tbody>
+                            </table>
+                        </section>
+                        <section class="card card-body" data-widget="overdue" data-label="Overdue closes">
+                            <h2 t-if="stage">Opportunities in this stage</h2>
+                            <h2 t-else="">Overdue closes (<t t-out="overview['overdue']"/>)</h2>
+                            <p t-if="not overview['queue']">No matching opportunities.</p>
+                            <p t-if="len(overview['queue']) &gt; 50">Showing the first 50 by expected close.</p>
+                            <ul><li t-foreach="overview['queue'][:50]" t-as="row">
+                                <a t-attf-href="/layi/sales?record={{row['id']}}" t-out="row['name']"/> · Expected close: <t t-out="row['deadline']"/>
+                            </li></ul>
+                        </section>
+                    </t>
+                    <p t-if="not overview.get('record')" class="mt-4">Open an opportunity to check worker availability.</p>
+                </main>
+            </body>
+        </html>
+    </template>
+</odoo>

@@ -17,6 +17,56 @@ This document governs the **Odoo-owned end-customer application/service layer**.
 5. **Layi is not reselling a generic clone of Odoo.** The differentiation is the coherent client-service package, narrowed workflows, agency/reseller management, governed Layi specialists, provider-independent operations and verified business outcomes. Existing open-source attribution remains required.
 6. **Retain/refactor existing agency investment.** Do not adopt Directus AgencyOS, FlowEngine or another CRM/agency portal merely because it claims agency functionality. Competent human staff agency workflows are better served by the existing domain models plus the new customer Odoo boundary than a second CRM/invoice platform.
 
+### App coverage and Overview (owner direction, 2026-12-18)
+
+Target broad coverage of [Odoo's business app catalog](https://www.odoo.com/page/all-apps) alongside Software Factory, Cybersecurity, SRE/DevOps and software Quality Assurance. This is a coverage target, not permission to install everything. Keep the public catalog, the application's actual installable modules and the reviewed Layi services distinct.
+
+Every customer-facing app, including Sales and Marketing, needs an **Overview** in its workbench. Show an app-specific measure with units, period and comparison or target, a trend or breakdown, and actionable exceptions that open the permitted underlying records. Explain the measure and show its source and last refresh. Do not invent a universal health score or treat task completion as accepted business impact.
+
+Compute aggregates and drill-downs under the same current company, service, role and delegated project authority. Clear previous results on scope change. Distinguish no records, insufficient data, stale evidence, disconnected sources and denied access from measured zero. An overview never grants additional actions or bypasses approval. Verify a real source-to-chart-to-record journey and isolation before calling an app's Overview ready.
+
+#### Worker interaction on the workbench (owner direction, 2026-12-19)
+
+A fully autonomous worker with an admitted goal and current authority executes without a human opening the app. Show plans, next steps and handoffs as updates, not approval prompts. Escalate only the affected action when a genuine decision is reserved or blocked. A question is not consent. Record clicks should carry the current record and revision into the interaction; do not embed the whole Pod or start a second scheduler.
+
+The [direct context panel](./layi_addons/layi_workbench_context/panel.xml) uses the existing signed current-member endpoint with `layi.workspace.context.v1`. Company-level goals and workforce budgets are not allocations to a particular campaign. Use distinct `layi_workspace_auth.sales_service_binding_id` and `layi_workspace_auth.marketing_service_binding_id` in a shared direct application. Apply the service-specific mapping migration and reapprove ambiguous legacy identities before enabling access. Native role/record permissions, actual worker registration, connector authority and business acceptance are independent gates. See [Sales pilot](./layi_addons/layi_agent_interaction/PILOT_DEFAULTS.md) and [Ads destination and limitations](./layi_addons/layi_marketing_ads/README.md). Marketing thread posts are governed source events, not proof of Ankole execution. The existing Ads planner remains a separately authenticated handoff, not a native ad engine.
+
+#### Shared workbench contract (owner approved 2026-12-19)
+
+Use one [workbench add-on](./layi_addons/layi_workbench_context/) for the dashboard editor and manager. Direct Sales and Marketing are the first hosts. New authorized apps expose `_service_widgets()` as a dictionary of stable widget IDs and display labels and render each scoped card with `data-widget` and `data-label`. Use lowercase snake case IDs up to 48 characters, reserve `layout` and the four common IDs (`goals`, `knowledge`, `budget`, `activity`), and keep the combined registry within 48 cards. Supply the verified mapping's `_workbench_shell()` and `_workbench_context()` as `shell` and `desk` to the shared `manager` and `panel` templates. Keep editors off record-only drilldowns. Each app owns the underlying queries, permissions and drilldowns; the editor never executes code or arbitrary models from a layout.
+
+Layouts store only ordered widget IDs. Personal overrides team, team overrides app defaults. Only currently permitted admins/owners publish team revisions. A worker proposal enters preview, not publication. Moving or hiding a card is not an access policy. No deployment is needed to rearrange existing widgets; a new metric requires its provider to be installed and reviewed.
+
+The [Paperclip manager](../paperclip/server/src/services/odoo-mapping/workbench-manager.ts) reuses the canonical Chief of Staff where eligible, or a selected, registered specialist. A question includes the widget identifier, not a page dump or automatic permission to inspect business data. It requires a current worker, active goal, task creation and assignment authority. Read-only observation never starts a job. Use the existing private task for continued conversation. Do not substitute a company manager for a reseller client's dedicated manager: project-scoped access stays unavailable here until separately qualified.
+
+#### Overview implementation recommendation
+
+Use Community 20's [spreadsheet dashboard action](./addons/spreadsheet_dashboard/models/spreadsheet_dashboard.py) for charts, pivots and scorecards and [native Owl widgets](./addons/purchase/static/src/views/purchase_dashboard.js) for actionable queues. Link each app's Overview directly to its own dashboard. Package Layi definitions in optional integration addons following the [Sales registration pattern](./addons/spreadsheet_dashboard_sale/data/dashboards.xml), without modifying upstream definitions or assuming Sales reporting models exist in CRM. [Dashboard viewing](https://www.odoo.com/documentation/20.0/applications/productivity/dashboards.html) does not require promising [full spreadsheet authoring](https://www.odoo.com/page/editions) or an in-browser dashboard editor.
+
+For the first direct-company proof, exclude public snapshots and [sample fallback](./addons/spreadsheet_dashboard/controllers/dashboards_controllers.py). Check both dashboard visibility and source permissions. Filters are not authorization. Keep reseller dashboards blocked until project confinement is proven across aggregates, lists, exports, caches and drill-downs.
+
+#### Services catalog and capability selection — 2026-12-19
+
+[Services](../paperclip/ui/src/features/business-services/BusinessServices.tsx) uses the connector list and setup pattern. The [business catalog](../paperclip/ui/src/features/business-services/service-offerings.ts) follows the public All Apps categories, not the raw installation inventory. The server remains authoritative for activation. Public discovery and service composition can overlap: Live Chat is listed under Website and selected as a Sales capability, not a separate activation. Email Marketing maps to the reviewed Marketing service. Sales Orders, Calendar and To-do are tools, not standalone service entries. Tool preferences are not module installation, connector consent or launch authority.
+
+#### Coverage baseline — 2026-12-18
+
+51 distinct app cards in nine categories on [All Apps](https://www.odoo.com/page/all-apps), excluding navigation and promotions. Comparison against [Community addons](./addons/) identifies functional starting points, not feature parity, license decisions or readiness. The four [engineering services](../tasks/50-engineering-services-todo.md) are additional offerings, not part of this count.
+
+| Category | Community starting point (26) | Partial or uncertain (3) | No clear local equivalent (22) |
+|---|---|---|---|
+| Website | Website, eCommerce, Blog, Forum, eLearning, Live Chat | — | — |
+| Sales | CRM, Sales, Point of Sale | — | Subscriptions, Rental |
+| Finance | Invoicing, Expenses | Accounting, Spreadsheets | Documents, Sign, Equity, ESG |
+| Inventory & Manufacturing | Inventory, Manufacturing, Purchase, Maintenance | — | PLM, Shop Floor, Quality |
+| Human Resources | Employees, Recruitment, Time Off, Fleet | — | Appraisals, Payroll, Referral |
+| Marketing | Email Marketing, SMS Marketing, Events, Survey | — | Marketing Automation, Social Marketing |
+| Services | Project, Timesheet | — | Helpdesk, Planning, Appointments |
+| Productivity | Discuss | Internet of Things | Approvals, Phone, Knowledge, AI |
+| Customization | — | — | Studio |
+
+Rollout priority (owner direction, 2026-12-18): finish [Sales and Marketing activation through verified work](../tasks/51-sales-marketing-activation-todo.md) before starting Software Factory. Include Sales (open opportunity value by stage, overdue expected closes) and Marketing (mail delivery and bounce counts by send date, drill into mailings). Follow Software Factory with software QA, SRE and Cybersecurity as their evidence sources qualify. Expand through Community matches by demand; evaluate remaining gaps individually against OCA, licensed Enterprise or independent integrations. Do not assume the Sales service already installs the full Sales app.
+
 ### Services architecture
 
 ```text

@@ -11,11 +11,10 @@ class LayiBrowserPerson(models.Model):
     def _current_scope(cls, mapping):
         company = mapping.company_id
         config_value=config.get('layi_workspace_auth.native_database_ref')
-        if mapping.native_database_ref != config_value or mapping.service_key != 'marketing' or mapping.customer_project_id:
-            raise AccessDenied('Exact actual configured marketing scope is required')
-        granted, actual = mapping.with_user(mapping.native_user_id)._validate_company_grants('marketing', 'browse', company_uuid=company.layi_company_uuid)
-        if not granted.has_group('layi_marketing_workspace.group_layi_marketing_operator'):
-            raise AccessDenied('Only ordinary current native employee can access Marketing')
+        if mapping.native_database_ref != config_value or mapping.service_key not in ('sales', 'marketing') or mapping.customer_project_id:
+            raise AccessDenied('Exact configured direct service scope is required')
+        granted, actual = mapping.with_user(mapping.native_user_id)._validate_company_grants(mapping.service_key, 'browse', company_uuid=company.layi_company_uuid)
+        mapping._check_direct_service_user(granted)
         for required in (mapping.proof_issuer, mapping.proof_subject, mapping.provisioned_by_user_id, mapping.registration_evidence):
             if not required:
                 raise AccessDenied('Complete registered human identity/provision evidence required')
@@ -25,7 +24,7 @@ class LayiBrowserPerson(models.Model):
                 or mapping.proof_claim_type == 'configured_local_credential' and not config.get('layi_workspace_auth.allow_local_human_provisioning')):
             raise AccessDenied('Registered provisioner or test authority revoked')
         selection = {'companyId':mapping.company_id.layi_company_uuid, 'applicationId':mapping.application_id,
-                     'bindingId':config.get('layi_workspace_auth.service_binding_id',''),
+                     'bindingId':relay.service_binding_id(mapping.service_key),
                      'nativeDatabaseRef':mapping.native_database_ref,
                      'actorUserId':mapping.actor_user_id, 'serviceKey':mapping.service_key}
         member = authority.current_member_http(selection)
@@ -44,13 +43,15 @@ class LayiActualBrowserSession(models.AbstractModel):
 
     @api.model
     def verify_current_person(self):
-        if not request.session.uid or not request.session.context.get('layi_native_mapping_id'):
-            raise AccessDenied('Only a checked Layi native session may enter curated Marketing')
+        if request.env.su or not request.session.uid or request.session.uid != request.env.uid or not request.session.context.get('layi_native_mapping_id'):
+            raise AccessDenied('Only a checked Layi native session may enter a curated workspace')
         context = request.session.context
         mapping = self.env['layi.workspace.mapping'].browse(context['layi_native_mapping_id']).exists()
         if (not mapping or mapping.native_user_id.id != request.env.uid
                 or context.get('layi_actor_user_id') != mapping.actor_user_id
                 or context.get('layi_application_id') != mapping.application_id
+                or context.get('layi_service_key') != mapping.service_key
+                or context.get('layi_binding_id') != relay.service_binding_id(mapping.service_key)
                 or context.get('layi_native_database_ref') != mapping.native_database_ref
                 or context.get('layi_issuer') != mapping.proof_issuer
                 or context.get('layi_subject') != mapping.proof_subject
@@ -76,12 +77,21 @@ class LayiMappedBrowserSessionHelper(models.AbstractModel):
         user, company, mapping = self.env['layi.workspace.mapping']._current_scope(mapping)
         if user.id != context['odooNativeUserId']:
             raise AccessDenied('Real consumed context identity mismatch')
+        if request.session.uid:
+            prior = request.session.context
+            if (not prior.get('layi_native_mapping_id') or prior.get('layi_actor_user_id') != mapping.actor_user_id
+                    or prior.get('layi_application_id') != mapping.application_id
+                    or prior.get('layi_native_database_ref') != mapping.native_database_ref
+                    or prior.get('layi_issuer') != mapping.proof_issuer or prior.get('layi_subject') != mapping.proof_subject
+                    or prior.get('allowed_company_ids') != company.ids):
+                raise AccessDenied('Existing workspace belongs to a different identity or application')
         request.layi_browser_mapping = mapping
         auth_info = native_session.authenticate(request.session, request.env, {'type':'layi_workspace_assertion','login':user.login})
         if auth_info['uid'] != user.id or request.session.uid != user.id:
             raise AccessDenied('No real mapped person native interaction')
         request.session.context.update({'layi_native_mapping_id':mapping.id,'layi_actor_user_id':mapping.actor_user_id,
             'layi_application_id':mapping.application_id,'layi_native_database_ref':mapping.native_database_ref,
+            'layi_service_key':mapping.service_key,'layi_binding_id':relay.service_binding_id(mapping.service_key),
             'layi_issuer':mapping.proof_issuer,'layi_subject':mapping.proof_subject,'allowed_company_ids':company.ids})
         request.update_env(user=user, context={'lang':user.lang or 'en_US','tz':user.tz or False, 'allowed_company_ids':company.ids}, su=False)
         request.session.db = request.env.cr.dbname
@@ -91,12 +101,8 @@ class LayiMappedBrowserSessionHelper(models.AbstractModel):
 
     @api.model
     def current(self):
-        if not request.session.uid or not request.session.context.get('layi_native_mapping_id'):
-            raise AccessDenied('Original native login has no exact authorized Layi browser mapping')
-        mapping=self.env['layi.workspace.mapping'].browse(request.session.context['layi_native_mapping_id']).exists()
-        if not mapping or mapping.native_user_id.id != request.session.uid:
-            raise AccessDenied('Current authorized employee cookie is not a scope-mapping substitute')
-        return self._current_scope(mapping)
+        mapping = self.env['layi.workspace.browser.session'].verify_current_person()
+        return mapping.native_user_id, mapping.company_id, mapping
 
 
 class LayiPilotAuthenticatedUser(models.Model):
